@@ -126,6 +126,7 @@ sub do_save {
     my $cur_imei = nv550_to_imei($cur_data);
     printf STDERR "Current IMEI: %s\n", $cur_imei // "N/A";
 
+    my $wrote = 0;
     if (defined $cur_imei && $cur_imei eq $new_imei) {
         print STDERR "IMEI already matches, no write needed.\n";
     } else {
@@ -140,6 +141,7 @@ sub do_save {
             exit 1;
         }
         print STDERR "NV write verified OK.\n";
+        $wrote = 1;
     }
     close $fd;
 
@@ -149,9 +151,12 @@ sub do_save {
     close $fh;
     printf STDERR "Saved to %s (will auto-apply on every boot)\n", $IMEI_CONF;
 
-    # 重启 ModemManager，使网络以新 IMEI 重新注册
-    print STDERR "Restarting ModemManager...\n";
-    system("systemctl restart ModemManager 2>/dev/null");
+    # 开机服务在 ModemManager 之前运行；此处若 restart MM 会与
+    # Before=ModemManager 形成循环等待。仅在 MM 已经在跑时才重启。
+    if ($wrote && system("systemctl is-active --quiet ModemManager") == 0) {
+        print STDERR "Restarting ModemManager...\n";
+        system("systemctl restart ModemManager 2>/dev/null");
+    }
 
     printf STDERR "Done. IMEI is now %s\n", $new_imei;
     print "$new_imei\n";

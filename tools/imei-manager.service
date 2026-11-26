@@ -6,6 +6,7 @@ Wants=rmtfs.service
 
 [Service]
 Type=oneshot
+TimeoutStartSec=30
 ExecStartPre=/bin/sleep 5
 ExecStart=/usr/local/bin/imeitool save
 RemainAfterExit=yes
