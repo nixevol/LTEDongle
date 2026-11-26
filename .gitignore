@@ -1,0 +1,15 @@
+# 本地记忆与临时目录
+aidocs/
+Temp/
+temp/
+*.tmp
+
+# modemst / EFS 备份（含 IMEI 与 RF 校准，禁止提交）
+backup/
+**/modemst*.bin
+**/fsg*.bin
+**/fsc*.bin
+
+# 设备侧配置与敏感产物
+etc/imei.conf
+**/imei.conf
