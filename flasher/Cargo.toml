@@ -1,0 +1,8 @@
+[package]
+name = "flasher"
+version = "0.1.0"
+edition = "2021"
+description = "9008 离线刷机工具"
+
+[dependencies]
+fltk = { version = "1.5", features = ["fltk-bundled"] }

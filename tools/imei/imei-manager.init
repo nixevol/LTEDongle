@@ -1,0 +1,10 @@
+#!/bin/sh /etc/rc.common
+# 开机时按 /etc/imei.conf 重写基带 IMEI。此固件只保留在内存里。
+START=65
+STOP=10
+
+start() {
+	[ -s /etc/imei.conf ] || return 0
+	sleep 8
+	/usr/bin/imeitool save
+}

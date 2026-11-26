@@ -4,11 +4,20 @@ Temp/
 temp/
 *.tmp
 
+# 交叉编译产物
+tools/imei/imeitool
+
 # modemst / EFS 备份（含 IMEI 与 RF 校准，禁止提交）
 backup/
 **/modemst*.bin
 **/fsg*.bin
 **/fsc*.bin
+
+# 刷机工具离线运行时（镜像、edl、Python，体积大，本机保留）
+flasher/images/
+flasher/runtime/
+flasher/target/
+dist/
 
 # 设备侧配置与敏感产物
 etc/imei.conf
