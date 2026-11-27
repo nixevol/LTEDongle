@@ -1,0 +1,275 @@
+use std::io::Read;
+use std::process::Stdio;
+use std::time::Duration;
+
+use super::command;
+
+#[derive(Clone, Debug)]
+pub struct AdbDevice {
+    pub serial: String,
+    pub transport: String,
+    pub chip: String,
+    pub port: String,
+    pub cores: String,
+    pub memory: String,
+    pub disk: String,
+    pub system: String,
+    pub marked: String,
+    pub host: String,
+    pub board_model: String,
+    pub mark_chip: String,
+}
+
+pub fn list_devices() -> Vec<AdbDevice> {
+    let text = match adb_output(&["devices", "-l"]) {
+        Ok(text) => text,
+        Err(_) => return Vec::new(),
+    };
+    let mut found = Vec::new();
+    for line in text.lines().skip(1) {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let Some(serial) = parts.next() else { continue };
+        let Some(state) = parts.next() else { continue };
+        if state == "device" || state == "unauthorized" || state == "offline" {
+            let transport = line
+                .split_whitespace()
+                .find_map(|part| part.strip_prefix("transport_id:"))
+                .unwrap_or("")
+                .to_string();
+            found.push((serial.to_string(), state.to_string(), transport));
+        }
+    }
+    found
+        .into_iter()
+        .map(|(serial, state, transport)| {
+            let mut device = if state == "device" {
+                probe(&serial, &transport).unwrap_or_else(|_| AdbDevice::bare(serial.clone(), transport.clone()))
+            } else {
+                let mut device = AdbDevice::bare(serial.clone(), transport.clone());
+                device.marked = match state.as_str() {
+                    "unauthorized" => "未授权".into(),
+                    _ => "离线".into(),
+                };
+                device
+            };
+            if device.port.is_empty() {
+                device.port = windows_port(&serial);
+            }
+            device
+        })
+        .collect()
+}
+
+impl AdbDevice {
+    fn bare(serial: String, transport: String) -> Self {
+        Self {
+            serial,
+            transport,
+            chip: String::new(),
+            port: String::new(),
+            cores: String::new(),
+            memory: String::new(),
+            disk: String::new(),
+            system: String::new(),
+            marked: "未标记".into(),
+            host: String::new(),
+            board_model: String::new(),
+            mark_chip: String::new(),
+        }
+    }
+}
+
+pub fn mark(device: &AdbDevice, _chip_serial: &str, _model_id: &str) -> Result<String, String> {
+    let text = shell(device, &devinfo_script())?;
+    let chip_serial = devinfo_chip(&text);
+    if chip_serial.is_empty() {
+        return Err("devinfo 里没有芯片号".into());
+    }
+    let script = format!(
+        "if [ -f /usr/sbin/openstick-gc-manager.sh ]; then sed -i 's|echo \"[^\"]*\" > ${{STRING_DIR}}/serialnumber|echo \"{chip_serial}\" > ${{STRING_DIR}}/serialnumber|' /usr/sbin/openstick-gc-manager.sh; fi\nif [ -f /sys/kernel/config/usb_gadget/g1/strings/0x409/serialnumber ]; then echo '{chip_serial}' > /sys/kernel/config/usb_gadget/g1/strings/0x409/serialnumber || true; fi\nprintf 'CHIP=%s\\n' '{chip_serial}'\n"
+    );
+    shell(device, &script)?;
+    Ok(chip_serial)
+}
+
+pub fn reboot(device: &AdbDevice) -> Result<(), String> {
+    shell(device, "reboot")?;
+    Ok(())
+}
+
+fn probe(serial: &str, transport: &str) -> Result<AdbDevice, String> {
+    let script = r#"
+printf 'CHIP=%s\n' "$(cat /sys/bus/soc/devices/soc0/machine 2>/dev/null)"
+printf 'CORES=%s\n' "$(grep -c ^processor /proc/cpuinfo 2>/dev/null)"
+printf 'MEM=%s\n' "$(awk '/MemTotal/ {print $2}' /proc/meminfo 2>/dev/null)"
+printf 'DISK=%s\n' "$(cat /sys/block/mmcblk0/size 2>/dev/null)"
+printf 'OS=%s\n' "$(. /etc/os-release 2>/dev/null; printf '%s' "$PRETTY_NAME")"
+part=/dev/disk/by-partlabel/devinfo
+if [ -b "$part" ]; then
+  sz=$(blockdev --getsz "$part" 2>/dev/null || echo 0)
+  if [ "$sz" -gt 0 ]; then
+    data=$(dd if="$part" bs=512 skip=$((sz-1)) count=1 status=none 2>/dev/null | tr -d '\000')
+    printf 'DEVINFO_CHIP=%s\n' "$(printf '%s\n' "$data" | sed -n 's/^chip_serial=//p' | head -n 1)"
+  fi
+fi
+printf 'HOST=%s\n' "$(hostname 2>/dev/null)"
+printf 'MODEL=%s\n' "$(tr -d '\000' < /proc/device-tree/model 2>/dev/null)"
+"#;
+    let text = shell_on(serial, transport, script)?;
+    let mut device = AdbDevice::bare(serial.to_string(), transport.to_string());
+    for line in text.lines() {
+        let Some((key, value)) = line.split_once('=') else { continue };
+        let value = value.trim();
+        match key {
+            "CHIP" => device.chip = value.to_string(),
+            "CORES" => device.cores = value.to_string(),
+            "MEM" => device.memory = format_kb(value),
+            "DISK" => device.disk = format_sectors(value),
+            "OS" => device.system = value.to_string(),
+            "HOST" => device.host = value.to_string(),
+            "MODEL" => device.board_model = value.to_string(),
+            "DEVINFO_CHIP" => device.mark_chip = value.to_string(),
+            _ => {}
+        }
+    }
+    if device.mark_chip.is_empty() {
+        device.marked = "无记录".into();
+    } else if device.serial.eq_ignore_ascii_case(&device.mark_chip) {
+        device.marked = "已标记".into();
+    } else {
+        device.marked = "未标记".into();
+    }
+    Ok(device)
+}
+
+fn devinfo_script() -> String {
+    r#"
+part=/dev/disk/by-partlabel/devinfo
+if [ ! -b "$part" ]; then
+  printf 'DEVINFO_CHIP=\n'
+  exit 0
+fi
+sz=$(blockdev --getsz "$part" 2>/dev/null || echo 0)
+data=$(dd if="$part" bs=512 skip=$((sz-1)) count=1 status=none 2>/dev/null | tr -d '\000')
+printf 'DEVINFO_CHIP=%s\n' "$(printf '%s\n' "$data" | sed -n 's/^chip_serial=//p' | head -n 1)"
+"#
+    .into()
+}
+
+fn devinfo_chip(text: &str) -> String {
+    text.lines()
+        .find_map(|line| line.trim().strip_prefix("DEVINFO_CHIP="))
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+fn shell(device: &AdbDevice, script: &str) -> Result<String, String> {
+    shell_on(&device.serial, &device.transport, script)
+}
+
+fn shell_on(serial: &str, transport: &str, script: &str) -> Result<String, String> {
+    // 把脚本作为 adb shell 的参数执行。用 stdin 喂给交互式 shell 时，命令跑完进程也不退出。
+    let mut cmd = command("adb");
+    if !transport.is_empty() {
+        cmd.arg("-t").arg(transport);
+    } else {
+        cmd.arg("-s").arg(serial);
+    }
+    let mut child = cmd
+        .arg("shell")
+        .arg(script)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|err| format!("无法启动 adb：{err}"))?;
+    let mut stdout = child.stdout.take();
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().map_err(|err| err.to_string())? {
+            let mut text = String::new();
+            if let Some(out) = stdout.as_mut() {
+                let _ = out.read_to_string(&mut text);
+            }
+            if status.success() {
+                return Ok(text);
+            }
+            return Err(if text.trim().is_empty() { "adb 命令失败".into() } else { text });
+        }
+        if started.elapsed() > Duration::from_secs(12) {
+            let _ = child.kill();
+            return Err("adb 命令超时".into());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn adb_output(args: &[&str]) -> Result<String, String> {
+    let output = command("adb").args(args).output().map_err(|err| err.to_string())?;
+    if !output.status.success() && output.stdout.is_empty() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
+fn windows_port(serial: &str) -> String {
+    if serial.is_empty() || serial.contains(['\'', '"', ';', '&']) {
+        return String::new();
+    }
+    let script = r#"
+Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -like ('*' + $env:FLASHER_ADB + '*') } | ForEach-Object {
+  try {
+    $p = Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_LocationInfo
+    $loc = [string]$p.Data
+    if ($loc) { Write-Output $loc }
+  } catch {}
+}
+"#;
+    let output = command("powershell")
+        .args(["-NoProfile", "-Command", script])
+        .env("FLASHER_ADB", serial)
+        .output();
+    let Ok(output) = output else { return String::new() };
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("")
+        .to_string()
+}
+
+fn format_kb(text: &str) -> String {
+    let Ok(kb) = text.trim().parse::<u64>() else { return String::new() };
+    format_bytes(kb * 1024)
+}
+
+fn format_sectors(text: &str) -> String {
+    let Ok(sectors) = text.trim().parse::<u64>() else { return String::new() };
+    format_bytes(sectors * 512)
+}
+
+fn format_bytes(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = 1024.0 * 1024.0;
+    const GB: f64 = 1024.0 * 1024.0 * 1024.0;
+    let value = bytes as f64;
+    let (scaled, unit) = if value >= GB {
+        (value / GB, "GB")
+    } else if value >= MB {
+        (value / MB, "MB")
+    } else if value >= KB {
+        (value / KB, "KB")
+    } else {
+        return format!("{bytes}B");
+    };
+    if scaled >= 100.0 || (scaled - scaled.round()).abs() < 0.05 {
+        format!("{scaled:.0}{unit}")
+    } else {
+        format!("{scaled:.1}{unit}")
+    }
+}
+
