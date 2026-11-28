@@ -1,0 +1,212 @@
+
+
+
+<!DOCTYPE html>
+
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>MiFiPanel</title>
+    <meta name="keywords" content="MiFiPanel">
+    <meta name="description" content="MiFiPanel">
+    <meta name="renderer" content="webkit">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta http-equiv="Access-Control-Allow-Origin" content="*">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="format-detection" content="telephone=no">
+    <link rel="icon" href="/layuimini/images/favicon.ico">
+    <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
+    <link rel="stylesheet" href="/layuimini/css/layuimini.css?v=2.0.4.2" media="all">
+    <link rel="stylesheet" href="/layuimini/css/themes/default.css" media="all">
+    <link rel="stylesheet" href="/layuimini/lib/font-awesome-4.7.0/css/font-awesome.min.css" media="all">
+    <script src="/i18n/i18n.js"></script>
+    <!--[if lt IE 9]>
+    <script src="https://cdn.staticfile.org/html5shiv/r29/html5.min.js"></script>
+    <script src="https://cdn.staticfile.org/respond.js/1.4.2/respond.min.js"></script>
+    <![endif]-->
+    <style id="layuimini-bg-color">
+    </style>
+</head>
+<body class="layui-layout-body layuimini-all">
+    <div class="layui-layout layui-layout-admin">
+
+        <div class="layui-header header">
+            <div class="layui-logo layuimini-logo">
+            </div>
+
+            <div class="layuimini-header-content">
+                <a>
+                    <div class="layuimini-tool"><i data-i18n-title="shell.expand" title="Collapse sidebar" class="fa fa-outdent" data-side-fold="1"></i></div>
+                </a>
+
+                <!--电脑端头部菜单-->
+                <ul class="layui-nav layui-layout-left layuimini-header-menu layuimini-menu-header-pc layuimini-pc-show">
+                </ul>
+
+                <!--手机端头部菜单-->
+                <ul class="layui-nav layui-layout-left layuimini-header-menu layuimini-mobile-show">
+                    <li class="layui-nav-item">
+                        <a href="javascript:;"><i class="fa fa-list-ul"></i> <span data-i18n="shell.modules">Modules</span></a>
+                        <dl class="layui-nav-child layuimini-menu-header-mobile">
+                        </dl>
+                    </li>
+                </ul>
+
+                <ul class="layui-nav layui-layout-right">
+
+                    <li class="layui-nav-item" lay-unselect>
+                        <a href="javascript:;" data-i18n-title="shell.refresh" data-refresh="Refresh"><i class="fa fa-refresh"></i></a>
+                    </li>
+                    <li class="layui-nav-item" lay-unselect>
+                        <a href="javascript:;" data-i18n-title="shell.clear" data-clear="Clear cache" class="layuimini-clear"><i class="fa fa-trash-o"></i></a>
+                    </li>
+                    <li class="layui-nav-item mobile layui-hide-xs" lay-unselect>
+                        <a href="javascript:;" data-check-screen="full"><i class="fa fa-arrows-alt"></i></a>
+                    </li>
+                    <li class="layui-nav-item" lay-unselect id="lang-switch">
+                        <a href="javascript:;" data-i18n-title="shell.language" title="Language"><i class="fa fa-language"></i><span id="lang-current">English</span></a>
+                        <dl class="layui-nav-child lang-menu">
+                            <dd><a href="javascript:;" data-lang="zh-CN">简体中文</a></dd>
+                            <dd><a href="javascript:;" data-lang="zh-TW">繁體中文</a></dd>
+                            <dd><a href="javascript:;" data-lang="en">English</a></dd>
+                            <dd><a href="javascript:;" data-lang="kk">Қазақша</a></dd>
+                        </dl>
+                    </li>
+                    <li class="layui-nav-item layuimini-setting">
+                        <a href="javascript:;">{{name}}</a>
+                        <dl class="layui-nav-child">
+                            <dd>
+                                <a href="javascript:;" layuimini-content-href="/Home/EditPwd" data-title="shell.password" data-icon="fa fa-gears"><span data-i18n="shell.password">Password</span></a>
+                            </dd>
+                            <dd>
+                                <hr>
+                            </dd>
+                            <dd>
+                                <a href="javascript:;" class="login-out"><span data-i18n="shell.logout">Sign out</span></a>
+                            </dd>
+                        </dl>
+                    </li>
+                    <li class="layui-nav-item layuimini-select-bgcolor" lay-unselect>
+                        <a href="javascript:;" data-i18n-title="shell.theme" data-bgcolor="Theme"><i class="fa fa-ellipsis-v"></i></a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <!--无限极左侧菜单-->
+        <div class="layui-side layui-bg-black layuimini-menu-left">
+        </div>
+
+        <!--初始化加载层-->
+        <div class="layuimini-loader">
+            <div class="layuimini-loader-inner"></div>
+        </div>
+
+        <!--手机端遮罩层-->
+        <div class="layuimini-make"></div>
+
+        <!-- 移动导航 -->
+        <div class="layuimini-site-mobile"><i class="layui-icon"></i></div>
+
+        <div class="layui-body">
+
+            <div class="layuimini-tab layui-tab-rollTool layui-tab" lay-filter="layuiminiTab" lay-allowclose="true">
+                <ul class="layui-tab-title">
+                    <li class="layui-this" id="layuiminiHomeTabId" lay-id=""></li>
+                </ul>
+                <div class="layui-tab-control">
+                    <li class="layuimini-tab-roll-left layui-icon layui-icon-left"></li>
+                    <li class="layuimini-tab-roll-right layui-icon layui-icon-right"></li>
+                    <li class="layui-tab-tool layui-icon layui-icon-down">
+                        <ul class="layui-nav close-box">
+                            <li class="layui-nav-item">
+                                <a href="javascript:;"><span class="layui-nav-more"></span></a>
+                                <dl class="layui-nav-child">
+                                    <dd><a href="javascript:;" layuimini-tab-close="current" data-i18n="shell.closeCurrent">Close current</a></dd>
+                                    <dd><a href="javascript:;" layuimini-tab-close="other" data-i18n="shell.closeOther">Close others</a></dd>
+                                    <dd><a href="javascript:;" layuimini-tab-close="all" data-i18n="shell.closeAll">Close all</a></dd>
+                                </dl>
+                            </li>
+                        </ul>
+                    </li>
+                </div>
+                <div class="layui-tab-content">
+                    <div id="layuiminiHomeTabIframe" class="layui-tab-item layui-show"></div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+    <style>
+        .layui-layout-admin .layui-nav.layui-layout-right > li#lang-switch { width: auto !important; max-width: none !important; }
+        #lang-switch > a { white-space: nowrap; padding-right: 28px; }
+        #lang-switch > a .fa-language { margin-right: 6px; vertical-align: middle; }
+        #lang-switch > a #lang-current { display: inline-block; vertical-align: middle; line-height: 1; }
+        .lang-menu { min-width: 188px; }
+        .lang-menu a { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+        .lang-menu a.lang-on { color: #2f7bff; font-weight: 650; }
+        .lang-menu a.lang-on:after { content: "\2713"; }
+    </style>
+    <script src="/layuimini/lib/layui-v2.5.5/layui.js" charset="utf-8"></script>
+    <script src="/layuimini/js/lay-config.js?v=2.0.0" charset="utf-8"></script>
+    <script>
+layui.use(['jquery', 'layer', 'miniAdmin'], function () {
+        var $ = layui.jquery,
+            layer = layui.layer,
+            miniAdmin = layui.miniAdmin;
+
+    var originalGet = $.getJSON;
+    $.getJSON = function (url, callback) {
+        if (String(url).indexOf("init.json") >= 0 && window.I18n) {
+            return originalGet.call(this, url, function (data) {
+                function walk(items) {
+                    (items || []).forEach(function (item) {
+                        if (item.title && I18n.has(item.title)) item.title = I18n.t(item.title);
+                        walk(item.child);
+                    });
+                }
+                if (data.homeInfo && I18n.has(data.homeInfo.title)) data.homeInfo.title = I18n.t(data.homeInfo.title);
+                walk(data.menuInfo);
+                callback(data);
+            });
+        }
+        return originalGet.apply(this, arguments);
+    };
+    var ownNames = { "zh-CN": "简体中文", "zh-TW": "繁體中文", "en": "English", "kk": "Қазақша" };
+    var currentName = document.getElementById("lang-current");
+    if (currentName) currentName.textContent = ownNames[I18n.lang] || ownNames.en;
+    document.querySelectorAll("#lang-switch [data-lang]").forEach(function (item) {
+        var code = item.getAttribute("data-lang");
+        if (ownNames[code]) item.textContent = ownNames[code];
+        if (code === I18n.lang) item.classList.add("lang-on");
+        item.addEventListener("click", function (event) {
+            event.preventDefault();
+            try { localStorage.setItem("mifipanel.lang", code); } catch (err) {}
+            location.reload();
+        });
+    });
+    fetch("/Home/Language", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang: I18n.lang }) }).catch(function () {});
+    var options = {
+            iniUrl: "/layuimini/api/init.json?v=4",// 初始化接口
+            clearUrl: "/layuimini/api/clear.json", // 缓存清理接口
+            urlHashLocation: true,      // 是否打开hash定位
+            bgColorDefault: false,      // 主题默认配置
+            multiModule: false,         // 左侧使用可展开的二级菜单
+            menuChildOpen: false,       // 默认收起分组
+            loadingTime: 0,             // 初始化加载时间
+            pageAnim: true,             // iframe窗口动画
+            maxTabNum: 20,              // 最大的tab打开数量
+        };
+        miniAdmin.render(options);
+
+
+        $('.login-out').on("click", function () {
+            layer.msg(I18n.t("shell.logoutDone"), function () {
+                window.location = '/Home/LoginOut';
+            });
+        });
+    });</script>
+</body>
+</html>

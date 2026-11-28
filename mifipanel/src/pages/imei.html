@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title data-i18n="imei.title">IMEI</title>
+    <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
+    <link rel="stylesheet" href="/layuimini/css/public.css" media="all">
+    <script src="/i18n/i18n.js"></script>
+    <style>
+        .imei-page { padding: 8px 4px 18px; }
+        .imei-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+        .imei-head h2 { margin: 0; font-size: 18px; color: #303133; }
+        .imei-head h2:before { content: ""; display: inline-block; width: 3px; height: 16px; margin-right: 8px; background: #2f7bff; vertical-align: -2px; }
+        .imei-head-actions { display: flex; gap: 8px; flex: none; }
+        .imei-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: stretch; }
+        .imei-grid.has-list { grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr); }
+        .imei-card { background: #fff; border: 1px solid #c0c6d0; border-radius: 4px; padding: 12px 14px 14px; box-shadow: 0 1px 4px rgba(15,35,70,.06); }
+        .imei-card h3 { margin: 0 0 8px; font-size: 15px; color: #303133; }
+        .imei-sub { margin: 14px 0 0; font-size: 13px; font-weight: 650; color: #303133; }
+        .imei-now { font-size: 28px; letter-spacing: 1px; font-weight: 650; color: #1f2d3d; min-height: 40px; overflow-wrap: anywhere; }
+        .imei-muted { color: #909399; font-size: 12px; margin-top: 4px; }
+        .imei-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+        .imei-row > label { width: 96px; flex: 0 0 96px; color: #606266; }
+        .imei-row input[type="text"], .imei-row input[type="number"], .imei-row select { height: 34px; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; }
+        .imei-row input[type="text"] { flex: 1 1 auto; min-width: 0; width: auto; }
+        .imei-row input[type="number"] { width: 76px; flex: 0 0 76px; }
+        .imei-row select { flex: 0 1 auto; max-width: 100%; }
+        .imei-check { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 16px; width: 16px; height: 16px; line-height: 16px; }
+        .imei-check input[type="checkbox"] { width: 16px; height: 16px; min-width: 16px; max-width: 16px; min-height: 16px; max-height: 16px; margin: 0; padding: 0; flex: 0 0 16px; accent-color: #2f7bff; box-sizing: border-box; }
+        .imei-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .imei-card textarea { width: 100%; min-height: 120px; border: 1px solid #dcdfe6; border-radius: 3px; padding: 8px; box-sizing: border-box; resize: vertical; }
+        table.imei-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        table.imei-table th, table.imei-table td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #f0f2f5; font-size: 13px; }
+        table.imei-table th { color: #909399; font-weight: 600; background: #fafbfd; }
+        table.imei-table tr.is-current td { background: #e8f6ee; color: #137333; font-weight: 650; }
+        .imei-history { margin-top: 12px; }
+        .bad { color: #c45656; }
+        .ok { color: #137333; }
+        @media (max-width: 980px) { .imei-grid.has-list { grid-template-columns: minmax(0, 1fr); } }
+    </style>
+</head>
+<body>
+<div class="layuimini-container imei-page">
+    <div class="imei-head">
+        <h2 data-i18n="imei.title">IMEI</h2>
+        <div class="imei-head-actions">
+            <button class="layui-btn layui-btn-primary layui-btn-sm" id="btn-read" type="button" data-i18n="imei.reread">Read again</button>
+            <button class="layui-btn layui-btn-sm" id="btn-random" type="button" data-i18n="imei.randomNow">Randomize now</button>
+        </div>
+    </div>
+    <div class="imei-grid" id="imei-grid">
+        <section class="imei-card">
+            <h3 data-i18n="imei.current">Current IMEI</h3>
+            <div class="imei-now" id="current" data-i18n="imei.reading">Reading</div>
+            <div class="imei-muted" id="next-text" data-i18n="imei.off">Automatic change is off</div>
+            <div class="imei-row">
+                <label for="manual" data-i18n="imei.changeTo">Change to</label>
+                <input id="manual" maxlength="15" data-i18n-placeholder="imei.placeholder" placeholder="15 digits, check digit required">
+                <button class="layui-btn layui-btn-normal layui-btn-sm" id="btn-save" type="button" data-i18n="imei.write">Write</button>
+            </div>
+            <div class="imei-sub" data-i18n="imei.auto">Automatic change</div>
+            <div class="imei-row">
+                <label for="enabled" data-i18n="imei.enable">Enabled</label>
+                <span class="imei-check"><input id="enabled" type="checkbox"></span>
+            </div>
+            <div class="imei-row">
+                <label for="every" data-i18n="imei.interval">Interval</label>
+                <input id="every" type="number" min="1" max="9999" value="1">
+                <select id="unit">
+                    <option value="minute" data-i18n="imei.unit.minute">minute</option>
+                    <option value="hour" data-i18n="imei.unit.hour">hour</option>
+                    <option value="day" selected data-i18n="imei.unit.day">day</option>
+                    <option value="week" data-i18n="imei.unit.week">week</option>
+                    <option value="month" data-i18n="imei.unit.month">month</option>
+                    <option value="year" data-i18n="imei.unit.year">year</option>
+                </select>
+            </div>
+            <div class="imei-row">
+                <label for="mode" data-i18n="imei.mode">Mode</label>
+                <select id="mode">
+                    <option value="random" data-i18n="imei.random">Random IMEI</option>
+                    <option value="list" data-i18n="imei.list">Cycle the list</option>
+                </select>
+            </div>
+            <div class="imei-actions">
+                <button class="layui-btn layui-btn-sm" id="btn-plan" type="button" data-i18n="imei.savePlan">Save schedule</button>
+                <button class="layui-btn layui-btn-primary layui-btn-sm" id="btn-list-now" type="button" data-i18n="imei.nextInList" style="display:none">Use the next in the list</button>
+            </div>
+        </section>
+        <section class="imei-card" id="list-card" style="display:none">
+        <h3 data-i18n="imei.cycle">Cycle list</h3>
+        <div class="imei-muted" data-i18n="imei.cycleHint">One 15-digit IMEI per line. Rotation starts at the first entry and wraps around.</div>
+        <textarea id="list-text"></textarea>
+        <div class="imei-actions"><button class="layui-btn layui-btn-sm" id="btn-list" type="button" data-i18n="imei.saveList">Save list</button></div>
+        <table class="imei-table" id="list-table"></table>
+        </section>
+    </div>
+    <section class="imei-card imei-history">
+        <h3 data-i18n="imei.history">Change log</h3>
+        <table class="imei-table" id="history-table"></table>
+    </section>
+</div>
+<script src="/layuimini/lib/layui-v2.5.5/layui.js"></script>
+<script>
+    function toast(message, ok) {
+        var api = (window.parent && window.parent.layer) || window.layer;
+        if (api && api.msg) api.msg(message, { icon: ok ? 1 : 2, time: ok ? 2000 : 3000, shade: 0, shadeClose: true });
+    }
+    function explain(data) {
+        if (!data || !data.error) return "";
+        if (data.args) return I18n.t(data.error, data.args);
+        return I18n.text(data.error);
+    }
+    // 列表循环才显示「按列表换下一个」和右侧循环列表。用行内 display，避免 layui 按钮的 display 盖掉 hidden。
+    function setVisible(el, visible) {
+        el.style.display = visible ? "" : "none";
+    }
+    function syncMode() {
+        var listed = document.getElementById("mode").value === "list";
+        setVisible(document.getElementById("list-card"), listed);
+        setVisible(document.getElementById("btn-list-now"), listed);
+        document.getElementById("imei-grid").classList.toggle("has-list", listed);
+    }
+    function tableHead(cells) {
+        return "<thead><tr>" + cells.map(function (cell) { return "<th>" + cell + "</th>"; }).join("") + "</tr></thead>";
+    }
+    function render(data) {
+        document.getElementById("current").textContent = data.current || I18n.t("imei.unread");
+        document.getElementById("enabled").checked = !!data.enabled;
+        document.getElementById("every").value = data.every || 1;
+        document.getElementById("unit").value = data.unit || "day";
+        document.getElementById("mode").value = data.mode || "random";
+        syncMode();
+        var next = I18n.t("imei.off");
+        if (data.enabled) {
+            var when = data.next_unix ? new Date(data.next_unix * 1000).toLocaleString() : I18n.t("imei.soon");
+            next = I18n.t("imei.next", {
+                every: data.every || 1,
+                unit: I18n.t("imei.unit." + (data.unit || "day")),
+                mode: data.mode === "list" ? I18n.t("imei.list") : I18n.t("imei.random"),
+                when: when
+            });
+        }
+        document.getElementById("next-text").textContent = next;
+        var list = data.list || [];
+        var uses = data.uses || {};
+        document.getElementById("list-text").value = list.join("\n");
+        var cursor = list.length ? data.cursor % list.length : -1;
+        var rows = list.map(function (item, index) {
+            return "<tr class='" + (index === cursor ? "is-current" : "") + "'><td>" + (index + 1) + "</td><td>" + item + "</td><td>" + (uses[item] || 0) + "</td></tr>";
+        }).join("");
+        document.getElementById("list-table").innerHTML = tableHead([I18n.t("imei.col.index"), "IMEI", I18n.t("imei.col.uses")]) + "<tbody>" + rows + "</tbody>";
+        var history = data.history || [];
+        var log = history.map(function (item) {
+            return "<tr><td>" + (item.at || "-") + "</td><td>" + (item.to || "-") + "</td><td class='" + (item.ok ? "ok" : "bad") + "'>" + (item.ok ? I18n.t("imei.ok") : I18n.t("imei.fail")) + "</td></tr>";
+        }).join("");
+        document.getElementById("history-table").innerHTML = tableHead([I18n.t("imei.col.date"), "IMEI", I18n.t("imei.col.action")]) + "<tbody>" + log + "</tbody>";
+    }
+    async function load() {
+        var response = await fetch("/Home/Imei/Status", { credentials: "same-origin" });
+        var data = await response.json();
+        if (data.error) { toast(explain(data), false); return; }
+        render(data);
+    }
+    async function post(url, body) {
+        var response = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        var data = await response.json();
+        if (data.error) toast(explain(data), false); else toast(data.ok ? I18n.t("imei.done") : I18n.t("imei.saved"), true);
+        await load();
+    }
+    document.getElementById("mode").onchange = syncMode;
+    document.getElementById("btn-read").onclick = load;
+    document.getElementById("btn-save").onclick = function () { post("/Home/Imei/Save", { imei: document.getElementById("manual").value.trim() }); };
+    document.getElementById("btn-random").onclick = function () { post("/Home/Imei/Now", { mode: "random" }); };
+    document.getElementById("btn-list-now").onclick = function () { post("/Home/Imei/Now", { mode: "list" }); };
+    document.getElementById("btn-plan").onclick = function () {
+        post("/Home/Imei/Plan", {
+            enabled: document.getElementById("enabled").checked,
+            every: Number(document.getElementById("every").value) || 1,
+            unit: document.getElementById("unit").value,
+            mode: document.getElementById("mode").value
+        });
+    };
+    document.getElementById("btn-list").onclick = function () { post("/Home/Imei/List", { text: document.getElementById("list-text").value }); };
+    syncMode();
+    render({ list: [], history: [], uses: {} });
+    load();
+</script>
+</body>
+</html>

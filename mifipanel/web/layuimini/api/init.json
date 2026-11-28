@@ -1,0 +1,51 @@
+{
+  "homeInfo": {
+    "title": "nav.home",
+    "href": "/Home/Welcome"
+  },
+  "logoInfo": {
+    "title": "MiFiPanel",
+    "image": "/Home/GetLogo",
+    "href": ""
+  },
+  "menuInfo": [
+    {
+      "title": "nav.home",
+      "icon": "fa fa-home",
+      "href": "/Home/Welcome",
+      "target": "_self"
+    },
+    {
+      "title": "nav.imei",
+      "icon": "fa fa-barcode",
+      "href": "/Home/Imei",
+      "target": "_self"
+    },
+    {
+      "title": "nav.sms",
+      "icon": "fa fa-envelope",
+      "href": "",
+      "target": "_self",
+      "child": [
+        { "title": "nav.inbox", "href": "/Home/Receivesms", "icon": "fa fa-inbox", "target": "_self" },
+        { "title": "nav.compose", "href": "/Home/SendingSms", "icon": "fa fa-pencil", "target": "_self" },
+        { "title": "nav.drafts", "href": "/Home/Tempdsms", "icon": "fa fa-file-o", "target": "_self" },
+        { "title": "nav.sent", "href": "/Home/Sendedsms", "icon": "fa fa-paper-plane", "target": "_self" },
+        { "title": "nav.history", "href": "/Home/ReceivesmsHistory", "icon": "fa fa-history", "target": "_self" }
+      ]
+    },
+    {
+      "title": "nav.forward",
+      "icon": "fa fa-share-alt",
+      "href": "",
+      "target": "_self",
+      "child": [
+        { "title": "nav.email", "href": "/Home/Emailfoward", "icon": "fa fa-envelope-o", "target": "_self" },
+        { "title": "nav.telegram", "href": "/Home/TGBotfoward", "icon": "fa fa-telegram", "target": "_self" },
+        { "title": "nav.dingtalk", "href": "/Home/DDBotfoward", "icon": "fa fa-commenting", "target": "_self" },
+        { "title": "nav.wechat", "href": "/Home/Wechatfoward", "icon": "fa fa-wechat", "target": "_self" },
+        { "title": "nav.pushplus", "href": "/Home/PushPlusfoward", "icon": "fa fa-bell-o", "target": "_self" }
+      ]
+    }
+  ]
+}

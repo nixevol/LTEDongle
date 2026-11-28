@@ -19,6 +19,8 @@ flasher/devices/*/images/
 flasher/devices/selected.txt
 flasher/runtime/
 flasher/target/
+mifipanel/target/
+mifipanel/data/
 dist/
 
 # 设备侧配置与敏感产物

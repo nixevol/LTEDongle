@@ -1,0 +1,61 @@
+
+
+
+<!DOCTYPE html>
+
+<html>
+<head>
+    <meta charset="utf-8">
+    <title data-i18n="sms.editTitle">Edit message</title>
+    <script src="/i18n/i18n.js"></script>
+    <meta name="renderer" content="webkit">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
+    <link rel="stylesheet" href="/layuimini/css/public.css" media="all">
+    <style>
+        .layui-form-item .layui-input-company {
+            width: auto;
+            padding-right: 10px;
+            line-height: 38px;
+        }
+    </style>
+</head>
+<body>
+    <div class="layuimini-container">
+        <form  action="EditingSms" method="post">
+            <div class="layuimini-main">
+                <div class="layui-form layuimini-form">
+                    <div class="layui-form-item" style="display:none">
+                        <label class="layui-form-label required">sid</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="id" value="{{sid}}" lay-verify="required" class="layui-input" placeholder="sid">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label required" data-i18n="sms.to">To</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="tel" value="{{tel}}" lay-verify="required" class="layui-input" data-i18n-req="sms.toRequired" data-i18n-placeholder="sms.toPh" placeholder="Recipient number">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label required" data-i18n="sms.body">Message</label>
+                        <div class="layui-input-block">
+                            <textarea name="text" class="layui-textarea" lay-verify="required" data-i18n-req="sms.bodyRequired" data-i18n-placeholder="sms.bodyPh" placeholder="Message text">{{smstext}}</textarea>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <div class="layui-input-block">
+                            <input type="submit" class="layui-btn layui-btn-normal" data-i18n-value="sms.saveEdit" value="Save" name="sub" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+    <script src="/layuimini/lib/layui-v2.5.5/layui.js" charset="utf-8"></script>
+    <script src="/layuimini/js/lay-config.js?v=1.0.4" charset="utf-8"></script>
+
+    {{js}}
+</body>
+</html>

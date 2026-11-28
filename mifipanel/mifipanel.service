@@ -1,0 +1,15 @@
+[Unit]
+Description=mifipanel
+After=ModemManager.service
+Wants=ModemManager.service
+
+[Service]
+ExecStart=/usr/local/bin/mifipanel
+Environment=MIFIPANEL_DATA=/var/lib/mifipanel
+Environment=MIFIPANEL_WEB=/usr/local/share/mifipanel/web
+Environment=PATH=/usr/bin:/bin
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

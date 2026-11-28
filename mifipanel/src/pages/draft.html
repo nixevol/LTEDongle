@@ -1,0 +1,157 @@
+
+<!DOCTYPE html>
+
+<html>
+<head>
+    <meta charset="utf-8">
+    <title data-i18n="nav.drafts">Drafts</title>
+    <meta name="renderer" content="webkit">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
+    <link rel="stylesheet" href="/layuimini/css/public.css" media="all">
+    <script src="/i18n/i18n.js"></script>
+</head>
+<body>
+    <div class="layuimini-container">
+        <div class="layuimini-main">
+            <fieldset class="table-search-fieldset">
+                <legend data-i18n="sms.legend">Search</legend>
+                <div style="margin: 10px 10px 10px 10px">
+                    <form class="layui-form layui-form-pane" action="">
+                        <div class="layui-form-item">
+                            <div class="layui-inline">
+                                <label class="layui-form-label" data-i18n="sms.number">Number</label>
+                                <div class="layui-input-inline">
+                                    <input type="text" name="tel" autocomplete="off" class="layui-input">
+                                </div>
+                            </div>
+                            <div class="layui-inline">
+                                <label class="layui-form-label" data-i18n="sms.body">Message</label>
+                                <div class="layui-input-inline">
+                                    <input type="text" name="text" autocomplete="off" class="layui-input">
+                                </div>
+                            </div>
+                            <div class="layui-inline">
+                                <button type="button" class="layui-btn layui-btn-primary" lay-submit lay-filter="data-search-btn"><i class="layui-icon"></i> <span data-i18n="sms.search">Search</span></button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </fieldset>
+            <table class="layui-hide" id="currentTableId" lay-filter="currentTableFilter"></table>
+
+            <script type="text/html" id="currentTableBar">
+                <a class="layui-btn layui-btn-normal layui-btn-xs data-count-edit" lay-event="view">View</a>
+                <a class="layui-btn layui-btn-normal layui-btn-xs data-count-edit" lay-event="send">Send</a>
+                <a class="layui-btn layui-btn-normal layui-btn-xs data-count-edit" lay-event="edit">Edit</a>
+                <a class="layui-btn layui-btn-xs layui-btn-danger data-count-delete" lay-event="delete">Delete</a>
+            </script>
+
+        </div>
+    </div>
+    <script src="/layuimini/lib/layui-v2.5.5/layui.js" charset="utf-8"></script>
+    <script>
+    layui.use(['form', 'table'], function () {
+        var $ = layui.jquery,
+            form = layui.form,
+            table = layui.table;
+        document.getElementById("currentTableBar").textContent = '<a class="layui-btn layui-btn-normal layui-btn-xs" lay-event="view">' + I18n.t("sms.view") + '</a><a class="layui-btn layui-btn-normal layui-btn-xs" lay-event="send">' + I18n.t("sms.send") + '</a><a class="layui-btn layui-btn-normal layui-btn-xs" lay-event="edit">' + I18n.t("sms.edit") + '</a><a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="delete">' + I18n.t("sms.delete") + '</a>';
+
+        table.render({
+            elem: '#currentTableId',
+            url: 'TempSms_list',
+            toolbar: '#toolbarDemo',
+            defaultToolbar: ['filter', 'exports', 'print', {
+                title: I18n.t("sms.tip"),
+                layEvent: 'LAYTABLE_TIPS',
+                icon: 'layui-icon-tips'
+            }],
+            cols: [[
+                { field: 'sid', width: 200, title: I18n.t("sms.col.id"), sort: true },
+                { field: 'tel', width: 200, title: I18n.t("sms.col.number")},
+                { field: 'text', width: 400, title: I18n.t("sms.col.body")},
+                { title: I18n.t("sms.col.action"), minWidth: 150, toolbar: '#currentTableBar', align: "center"}
+            ]],
+            limits: [5,10, 15, 20, 25, 50, 100],
+            limit: 5,
+            text: { none: I18n.t("sms.none") },
+            page: true,
+            skin: 'line',
+            done: function () {
+                $("[data-field='sid']").css('display', 'none');
+            }
+        });
+        form.on('submit(data-search-btn)', function (data) {
+            //var result = JSON.stringify(data.field);
+            //执行搜索重载
+            table.reload('currentTableId', {
+                page: {
+                    curr: 1
+                }
+                , where: {
+                    tel: data.field['tel'],
+                    text: data.field['text']
+                }
+            }, 'data');
+        });
+
+        table.on('tool(currentTableFilter)', function (obj) {
+            var data = obj.data;
+            if (obj.event === 'view') {
+                var page = 'ViewSms?tel=' + encodeURIComponent(data.tel) + '&smstext=' + encodeURIComponent(data.text);
+                var index = layer.open({
+                    title: I18n.t("sms.viewTitle"),
+                    type: 2,
+                    shade: 0.2,
+                    maxmin:true,
+                    shadeClose: true,
+                    area: ['100%', '100%'],
+                    content: page,
+                });
+                $(window).on("resize", function () {
+                    layer.full(index);
+                });
+
+                return false;
+            }
+            else if (obj.event === 'edit') {
+                var page = 'EditSms?id=' + encodeURIComponent(data.sid) + '&tel=' + encodeURIComponent(data.tel) + '&smstext=' + encodeURIComponent(data.text);
+                var index = layer.open({
+                    title: I18n.t("sms.editTitle"),
+                    type: 2,
+                    shade: 0.2,
+                    maxmin: true,
+                    shadeClose: true,
+                    area: ['70%', '70%'],
+                    content: page,
+                });
+                $(window).on("resize", function () {
+                    layer.full(index);
+                });
+
+                return false;
+            }
+            else if (obj.event === 'send') {
+                layer.confirm(I18n.t("sms.sendAsk"), function (index) {
+                    window.location.href = "SendSms?id=" + data.sid;
+                    obj.del();
+                    layer.close(index);
+                });
+
+            }
+            else if (obj.event === 'delete') {
+                layer.confirm(I18n.t("sms.deleteAsk"), function (index) {
+                    window.location.href = "DeleteSms?id=" + data.sid + "&from=Tempdsms";
+                    obj.del();
+                    layer.close(index);
+                });
+
+            }
+        });
+
+    });
+    </script>
+    {{js}}
+</body>
+</html>

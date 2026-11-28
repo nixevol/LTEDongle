@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <title data-i18n="login.title">Sign in</title>
+    <script src="/i18n/i18n.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <link rel="stylesheet" href="/moban2/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/moban2/css/style.default.css">
+</head>
+<body>
+    <form method="post" action="/login">
+        <div class="page login-page">
+            <div class="container d-flex align-items-center">
+                <div class="form-holder has-shadow">
+                    <div class="row">
+                        <div class="col-lg-6">
+                            <div class="info d-flex align-items-center">
+                                <div class="content">
+                                    <div class="logo">
+                                        <h1 data-i18n="login.welcome">Welcome</h1>
+                                    </div>
+                                    <p>MiFiPanel</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-lg-6 bg-white">
+                            <div class="form d-flex align-items-center">
+                                <div class="content">
+                                    <div class="form-group">
+                                        <input class="input-material" name="uname" value="{{uname}}" data-i18n-placeholder="login.username" placeholder="Username" />
+                                    </div>
+                                    <div class="form-group">
+                                        <input class="input-material" name="upassword" type="password" data-i18n-placeholder="login.password" placeholder="Password" />
+                                    </div>
+                                    <input type="submit" data-i18n-value="login.submit" value="Sign in" class="btn btn-primary" />
+                                    <br />
+                                    <div class="text-danger" id="login-error"></div>
+                                    <script>
+                                        var loginError = "{{error}}";
+                                        if (loginError && window.I18n) document.getElementById("login-error").textContent = I18n.text(loginError);
+                                    </script>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+    <script src="/layuimini/lib/jquery-3.4.1/jquery-3.4.1.min.js"></script>
+    <script src="/moban2/js/front.js"></script>
+</body>
+</html>

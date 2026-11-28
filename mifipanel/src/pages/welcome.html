@@ -1,0 +1,678 @@
+
+
+
+<!DOCTYPE html>
+
+<html>
+<head>
+    <meta charset="utf-8">
+    <title data-i18n="nav.home">Home</title>
+    <meta name="renderer" content="webkit">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
+    <link rel="stylesheet" href="/layuimini/lib/font-awesome-4.7.0/css/font-awesome.min.css" media="all">
+    <link rel="stylesheet" href="/layuimini/css/public.css" media="all">
+    <script src="/i18n/i18n.js"></script>
+    <style>
+        .layui-top-box {
+            padding: 4px 0 0;
+            color: #fff
+        }
+
+        .panel {
+            margin-bottom: 17px;
+            background-color: #fff;
+            border: 1px solid transparent;
+            border-radius: 3px;
+            -webkit-box-shadow: 0 1px 1px rgba(0,0,0,.05);
+            box-shadow: 0 1px 1px rgba(0,0,0,.05)
+        }
+
+        .panel-body {
+            padding: 15px
+        }
+
+        .panel-title {
+            margin-top: 0;
+            margin-bottom: 0;
+            font-size: 14px;
+            color: inherit
+        }
+
+        .label {
+            display: inline;
+            padding: .2em .6em .3em;
+            font-size: 75%;
+            font-weight: 700;
+            line-height: 1;
+            color: #fff;
+            text-align: center;
+            white-space: nowrap;
+            vertical-align: baseline;
+            border-radius: .25em;
+            margin-top: .3em;
+        }
+
+        .layui-red {
+            color: red
+        }
+
+        .main_btn > p {
+            height: 40px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="layuimini-container">
+        <div class="home-row">
+        <section class="home-card status-card">
+            <h3 data-i18n="home.status">Status</h3>
+            <div class="rings">
+                <div class="ring">
+                    <div id="cpu-chart" class="ring-chart"></div>
+                    <div class="ring-foot" id="cpu-foot">-</div>
+                    <div class="pop pop-start" id="pop-cpu"></div>
+                </div>
+                <div class="ring">
+                    <div id="ram-chart" class="ring-chart"></div>
+                    <div class="ring-foot" id="ram-foot">-</div>
+                    <div class="pop" id="pop-ram"></div>
+                </div>
+                <div class="ring">
+                    <div id="disk-chart" class="ring-chart"></div>
+                    <div class="ring-foot" id="disk-foot">-</div>
+                    <div class="pop pop-end" id="pop-disk"></div>
+                </div>
+            </div>
+        </section>
+        <section class="home-card sys-card">
+            <h3 data-i18n="home.system">System</h3>
+            <div class="sys-list">
+                <div><span data-i18n="home.sys.serial">Serial</span><b id="sys-serial">-</b></div>
+                <div><span data-i18n="home.sys.imei">IMEI</span><b id="sys-imei">-</b></div>
+                <div><span data-i18n="home.sys.os">OS</span><b id="sys-os">-</b></div>
+                <div><span data-i18n="home.sys.kernel">Kernel</span><b id="sys-kernel">-</b></div>
+                <div><span data-i18n="home.sys.arch">Architecture</span><b id="sys-arch">-</b></div>
+                <div><span data-i18n="home.sys.boot">Boot time</span><b id="sys-boot">-</b></div>
+                <div><span data-i18n="home.sys.uptime">Uptime</span><b id="sys-uptime">-</b></div>
+            </div>
+        </section>
+        <section class="home-card sms-card">
+            <h3 data-i18n="home.sms.title">Messages</h3>
+            <div class="sms-grid">
+                <div><span data-i18n="home.sms.total">Total</span><strong>{{smscount}}<em data-i18n="home.sms.unit"></em></strong></div>
+                <div><span data-i18n="home.sms.sent">Sent</span><strong>{{sendcount}}<em data-i18n="home.sms.unit"></em></strong></div>
+                <div><span data-i18n="home.sms.draft">Unsent</span><strong>{{tempcount}}<em data-i18n="home.sms.unit"></em></strong></div>
+                <div><span data-i18n="home.sms.received">Received</span><strong>{{receivecount}}<em data-i18n="home.sms.unit"></em></strong></div>
+            </div>
+        </section>
+        </div>
+        <div class="monitor-row">
+        <section class="home-card sim-card">
+            <h3 data-i18n="home.network">Network</h3>
+            <div class="sim-meta">
+                <div><span data-i18n="cell.operator">Operator</span><b id="sim-operator">-</b></div>
+                <div><span data-i18n="cell.number">Number</span><b id="sim-number">-</b></div>
+            </div>
+            <div class="sim-access-head">
+                <span data-i18n="cell.access">Serving cell</span>
+                <b id="sim-rat">-</b>
+                <b id="sim-band">-</b>
+            </div>
+            <div class="sim-grid" id="sim-grid"></div>
+            <div class="sim-sub" data-i18n="cell.neighbors">Neighbors</div>
+            <div class="cell-scroll"><table class="cell-table" id="sim-neighbors"></table></div>
+        </section>
+        <section class="home-card monitor-card">
+            <div class="card-head">
+                <h3 data-i18n="home.monitor">Monitor</h3>
+                <div class="card-tools">
+                    <label id="nic-box"><span data-i18n="home.nic">NIC</span> <select id="nic"><option value="all" data-i18n="home.all">All</option></select></label>
+                    <div class="seg">
+                        <button type="button" id="tab-net" class="on" data-i18n="home.traffic">Traffic</button>
+                        <button type="button" id="tab-disk" data-i18n="home.diskIo">Disk IO</button>
+                    </div>
+                </div>
+            </div>
+            <div class="pills" id="pills"></div>
+            <div class="chart-wrap">
+                <div id="chart"></div>
+            </div>
+        </section>
+        </div>
+        <p class="meter-error" id="meter-error"></p>
+    </div>
+    <style>
+        .home-card { background: #fff; border: 1px solid #b7c0cc; border-radius: 4px; margin: 12px 0; padding: 8px 18px 18px; box-shadow: 0 1px 4px rgba(15,35,70,.08); }
+        .layui-top-box .panel { border: 1px solid rgba(0,0,0,.16); }
+        .home-card h3 { margin: 8px 0 4px; font-size: 15px; font-weight: 650; color: #303133; }
+        .home-card h3:before { content: ""; display: inline-block; width: 3px; height: 14px; margin-right: 8px; background: #2f7bff; vertical-align: -2px; }
+        .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .card-tools { display: flex; align-items: center; gap: 10px; }
+        .seg button { border: 0; background: #f2f4f7; color: #606266; padding: 6px 14px; cursor: pointer; }
+        .seg button.on { background: #2f7bff; color: #fff; }
+        .card-tools label { color: #606266; font-size: 13px; }
+        .card-tools select { margin-left: 6px; height: 30px; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; }
+        .home-row, .monitor-row { display: flex; align-items: stretch; gap: 12px; margin: 12px 0; }
+        .monitor-row > .home-card { margin: 0; min-width: 0; }
+        .monitor-row > .sim-card { flex: 0.7 1 320px; max-width: 420px; }
+        .monitor-row > .monitor-card { flex: 1.8 1 720px; min-width: 700px; }
+        .sim-sub { margin: 10px 8px 4px; color: #606266; font-size: 13px; }
+        #sim-neighbors { margin: 0; color: #303133; }
+        .home-row > .home-card { margin: 0; min-width: 0; }
+        .home-row > .status-card { flex: 1.45 1 420px; }
+        .home-row > .sys-card { flex: 1 1 280px; }
+        .home-row > .sms-card { flex: 0.72 1 220px; }
+        .sms-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 2px 2px; }
+        .sms-grid div { background: #f6f8fb; border-radius: 4px; padding: 8px 10px 7px; min-width: 0; }
+        .sms-grid span { display: block; color: #909399; font-size: 12px; line-height: 1.3; }
+        .sms-grid strong { display: block; margin-top: 2px; font-size: 22px; font-weight: 650; color: #303133; line-height: 1.2; }
+        .sms-grid em { margin-left: 3px; font-style: normal; font-size: 12px; font-weight: 500; color: #909399; }
+        .sim-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 2px 2px 8px; }
+        .sim-meta div { display: flex; gap: 8px; min-width: 0; line-height: 22px; }
+        .sim-meta span { color: #909399; }
+        .sim-meta b { font-weight: 600; color: #303133; overflow-wrap: anywhere; }
+        .sim-access-head { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; color: #606266; font-size: 13px; }
+        .sim-access-head b { background: #eef4ff; color: #2f7bff; border-radius: 3px; padding: 1px 8px; font-size: 12px; font-weight: 650; }
+        .sim-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+        .sim-grid div { background: #f6f8fb; border-radius: 4px; padding: 6px 8px; min-width: 0; }
+        .sim-grid span { display: block; color: #909399; font-size: 12px; }
+        .sim-grid b { display: block; margin-top: 2px; color: #303133; font-weight: 650; overflow-wrap: anywhere; }
+        .cell-scroll { overflow-x: auto; margin-top: 4px; }
+        .cell-table { width: max-content; border-collapse: collapse; table-layout: auto; }
+        .cell-table th, .cell-table td { width: 1%; text-align: left; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+        .cell-table th { position: relative; color: #909399; font-weight: 600; border-bottom: 1px solid #e6eaf0; background: #fafbfd; }
+        .cell-table td { color: #303133; border-bottom: 1px solid #f2f4f7; }
+        .cell-table td.empty { color: #909399; text-align: center; white-space: normal; }
+        .cell-table .col-resize { position: absolute; top: 0; right: 0; display: block; width: 10px; height: 100%; cursor: col-resize; z-index: 1; }
+        .cell-table .col-resize:before { content: ""; position: absolute; top: 20%; bottom: 20%; right: 3px; width: 2px; background: #c5ceda; border-radius: 1px; }
+        .cell-table .col-resize:hover, .cell-table th.is-resizing .col-resize { background: rgba(47, 123, 255, .35); }
+        .cell-table.col-locked { table-layout: fixed; }
+        .cell-table.col-locked th, .cell-table.col-locked td { overflow: hidden; text-overflow: ellipsis; }
+        @media (max-width: 1100px) {
+            .home-row, .monitor-row { flex-direction: column; }
+            .sim-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .monitor-row > .sim-card { max-width: none; }
+            .monitor-row > .monitor-card { min-width: 0; }
+        }
+        .status-card { position: relative; z-index: 4; overflow: visible; }
+        .sys-card .sys-list { max-width: none; }
+        .sys-card .sys-list div { gap: 18px; }
+        .sys-card .sys-list b { min-width: 0; overflow-wrap: anywhere; }
+        .rings { display: flex; justify-content: space-evenly; align-items: flex-start; gap: 8px; padding: 18px 4px 8px; overflow: visible; }
+        .ring { position: relative; flex: 1 1 0; min-width: 0; text-align: center; overflow: visible; }
+        .ring-chart { width: min(180px, 100%); height: 168px; margin: 0 auto; }
+        .ring-foot { margin-top: 2px; color: #909399; font-size: 13px; min-height: 1.2em; }
+        .pop { position: absolute; left: 50%; top: 198px; z-index: 30; width: 460px; margin-left: -230px; padding: 16px 18px 14px; background: #fff; border-radius: 4px; box-shadow: 0 8px 28px rgba(0,0,0,.14); text-align: left; color: #303133; line-height: 1.6; opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .18s ease, transform .18s ease; pointer-events: none; }
+        .pop::before { content: ""; position: absolute; left: 0; right: 0; top: -40px; height: 40px; }
+        .pop-start { left: 0; margin-left: 0; }
+        .pop-end { left: auto; right: 0; margin-left: 0; width: 440px; }
+        .ring.open .pop, .ring:hover .pop, .ring:focus-within .pop { opacity: 1; visibility: visible; transform: translateY(0); pointer-events: auto; }
+        .pop .title { font-size: 15px; font-weight: 700; margin: 0 0 8px; }
+        .pop .kv { display: flex; align-items: baseline; gap: 18px; line-height: 28px; }
+        .pop .kv span { color: #606266; min-width: 72px; }
+        .pop .kv b { font-weight: 500; }
+        .pop table.nums { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 2px 0 6px; }
+        .pop table.nums td { padding: 2px 10px 2px 0; font-size: 13px; }
+        .pop table.nums tr.k td { color: #909399; }
+        .pop table.nums tr.v td { color: #303133; padding-bottom: 8px; }
+        .pop .pairs { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 8px; }
+        .pop .pairs span { color: #909399; margin-right: 8px; }
+        .pop .pairs b { font-weight: 500; }
+        .pop .cores { margin: 4px 0 8px; color: #303133; }
+        .pop .cores > span { display: block; color: #3370ff; margin-bottom: 4px; }
+        .pop .core-list { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+        .pop .core-list em { font-style: normal; white-space: nowrap; }
+        .pop .more { display: block; border: 0; background: none; color: #3370ff; padding: 4px 0; cursor: pointer; font-size: 13px; text-align: left; }
+        .pop .more i { font-style: normal; margin-left: 4px; }
+        .pop .fold { display: none; }
+        .pop .fold.show { display: block; }
+        .pop .usage { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 16px; margin: 6px 0 8px; }
+        .pop .usage span { display: block; color: #909399; font-size: 12px; }
+        .pop .usage em { font-style: normal; color: #303133; }
+        .pop table.procs { width: 100%; border-collapse: collapse; margin-top: 6px; }
+        .pop table.procs th { color: #909399; font-weight: 500; text-align: left; padding: 4px 8px 6px 0; font-size: 13px; }
+        .pop table.procs td { padding: 8px 8px 8px 0; border-top: 1px solid #f0f2f5; font-size: 13px; }
+        .pop table.procs .op, .pop table.procs th.op { text-align: right; padding-right: 0; }
+        .pop .kill { border: 0; background: none; color: #3370ff; cursor: pointer; padding: 0; }
+        .pop .empty { color: #909399; padding: 6px 0; }
+        .pills { min-height: 28px; margin: 4px 0 8px; white-space: nowrap; overflow-x: auto; }
+        .pill { display: inline-block; margin: 0 8px 0 0; padding: 2px 8px; border: 1px solid #8eb6ff; border-radius: 3px; color: #2f7bff; font-size: 12px; white-space: nowrap; }
+        .chart-wrap { position: relative; }
+        #chart { width: 100%; height: 300px; }
+        .sys-list { max-width: 760px; padding: 4px 8px 2px; }
+        .sys-list div { display: flex; align-items: baseline; gap: 36px; line-height: 34px; }
+        .sys-list span { width: 88px; flex: none; color: #909399; }
+        .sys-list b { font-weight: 500; color: #303133; }
+        .meter-error { color: #a40000; min-height: 1.2em; text-align: center; }
+    </style>
+    <script src="/layuimini/js/echarts.min.js"></script>
+    <script src="/layuimini/lib/layui-v2.5.5/layui.js" charset="utf-8"></script>
+    <script>
+        var mode = "net";
+        var nic = "all";
+        var samples = [];
+        var latest = null;
+        function size(bytes) {
+            var units = ["B", "KB", "MB", "GB", "TB"];
+            var value = Number(bytes) || 0;
+            var index = 0;
+            while (value >= 1024 && index < units.length - 1) { value /= 1024; index++; }
+            return value.toFixed(index === 0 ? 0 : 1) + " " + units[index];
+        }
+        function byteUnit(maxBytes) {
+            var units = [
+                { div: 1, name: "B", floor: 10 },
+                { div: 1024, name: "KB", floor: 1 },
+                { div: 1024 * 1024, name: "MB", floor: 1 },
+                { div: 1024 * 1024 * 1024, name: "GB", floor: 1 },
+                { div: 1024 * 1024 * 1024 * 1024, name: "TB", floor: 1 }
+            ];
+            var chosen = units[0];
+            var value = Math.max(0, Number(maxBytes) || 0);
+            for (var i = units.length - 1; i >= 0; i--) {
+                if (value >= units[i].div) { chosen = units[i]; break; }
+            }
+            return chosen;
+        }
+        function formatUnit(bytes, unit) {
+            var value = (Number(bytes) || 0) / unit.div;
+            if (unit.name === "B") return Math.round(value) + " " + unit.name;
+            if (value === 0) return "0 " + unit.name;
+            return value.toFixed(2) + " " + unit.name;
+        }
+        function formatCount(count) {
+            var value = Number(count) || 0;
+            if (value >= 10000) return I18n.t("home.rate.wan", { n: (value / 10000).toFixed(2) });
+            if (value >= 1000) return I18n.t("home.rate.thousand", { n: (value / 1000).toFixed(2) });
+            if (value <= 0) return I18n.t("home.rate.times", { n: 0 });
+            if (value >= 10 || Math.abs(value - Math.round(value)) < 0.05) return I18n.t("home.rate.times", { n: Math.round(value) });
+            return I18n.t("home.rate.times", { n: value.toFixed(1) });
+        }
+        function formatDelay(ms) {
+            var value = Number(ms) || 0;
+            if (value <= 0) return "0 ms";
+            if (value < 0.1) return Math.round(value * 1000) + " μs";
+            if (value >= 1000) {
+                var seconds = value / 1000;
+                return (seconds >= 10 ? seconds.toFixed(0) : seconds.toFixed(2)) + " s";
+            }
+            if (value >= 10 || Math.abs(value - Math.round(value)) < 0.05) return Math.round(value) + " ms";
+            return value.toFixed(1) + " ms";
+        }
+        var ringCharts = {};
+        function ringOption(title, value, width) {
+            var safe = Math.max(0, Math.min(100, Number(value) || 0));
+            var parts = safe.toFixed(2).split(".");
+            var center = Math.round((width || 180) / 2) - 6;
+            return {
+                animationDuration: 700,
+                animationDurationUpdate: 500,
+                title: [{
+                    text: "{a|" + parts[0] + ".}{b|" + parts[1] + " %}\n{c|" + title + "}",
+                    left: center,
+                    top: "center",
+                    textAlign: "center",
+                    textStyle: { rich: { a: { fontSize: 22, fontWeight: 500, color: "#0f0f0f", lineHeight: 26 }, b: { fontSize: 14, fontWeight: 500, color: "#0f0f0f", padding: [5, 0, 0, 0], lineHeight: 26 }, c: { fontSize: 13, color: "#646A73", lineHeight: 20 } } }
+                }],
+                polar: { radius: ["71%", "80%"], center: ["50%", "50%"] },
+                angleAxis: { max: 100, show: false, startAngle: 90, clockwise: true },
+                radiusAxis: { type: "category", show: false },
+                series: [
+                    {
+                        type: "bar",
+                        roundCap: true,
+                        barWidth: 30,
+                        coordinateSystem: "polar",
+                        showBackground: true,
+                        backgroundStyle: { color: "rgba(0, 94, 235, 0.05)" },
+                        itemStyle: { color: new echarts.graphic.LinearGradient(0, 1, 0, 0, [{ offset: 0, color: "#8eb7ff" }, { offset: 1, color: "#005eeb" }]) },
+                        data: [safe]
+                    },
+                    {
+                        type: "pie",
+                        radius: ["0%", "60%"],
+                        center: ["50%", "50%"],
+                        label: { show: false },
+                        emphasis: { scale: true, scaleSize: 8, itemStyle: { shadowBlur: 18, shadowColor: "rgba(0, 94, 235, 0.22)" } },
+                        data: [{ value: 1, itemStyle: { color: "#fff", shadowBlur: 8, shadowColor: "rgba(0, 94, 235, 0.12)" } }]
+                    }
+                ]
+            };
+        }
+        function paintRing(id, title, value) {
+            if (!window.echarts) return;
+            var el = document.getElementById(id);
+            if (!ringCharts[id]) ringCharts[id] = echarts.init(el);
+            ringCharts[id].setOption(ringOption(title, value, el.clientWidth));
+        }
+        function esc(text) {
+            return String(text == null ? "" : text).replace(/[&<>"']/g, function (ch) {
+                return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch];
+            });
+        }
+        function pct(value) { return (Number(value) || 0).toFixed(2) + "%"; }
+        function procRows(items, withMemory) {
+            if (!items || !items.length) return "<div class='empty'>" + esc(I18n.t("home.pop.none")) + "</div>";
+            var head = withMemory
+                ? "<tr><th>" + esc(I18n.t("home.pop.process")) + "</th><th>" + esc(I18n.t("home.pop.memory")) + "</th><th>" + esc(I18n.t("home.pop.share")) + "</th><th class='op'>" + esc(I18n.t("home.pop.action")) + "</th></tr>"
+                : "<tr><th>" + esc(I18n.t("home.pop.process")) + "</th><th>" + esc(I18n.t("home.pop.share")) + "</th><th class='op'>" + esc(I18n.t("home.pop.action")) + "</th></tr>";
+            var body = items.map(function (item) {
+                var mem = withMemory ? "<td>" + size(item.memory) + "</td>" : "";
+                return "<tr><td>" + esc(item.name) + "</td>" + mem + "<td>" + pct(item.percent) + "</td><td class='op'><button type='button' class='kill' data-pid='" + item.pid + "' data-name='" + esc(item.name) + "'>" + esc(I18n.t("home.pop.end")) + "</button></td></tr>";
+            }).join("");
+            return "<table class='procs'>" + head + body + "</table>";
+        }
+        function usageCell(label, value) {
+            return "<div><span>" + label + "</span><em>" + pct(value) + "</em></div>";
+        }
+        function fillPops(data) {
+            if (document.querySelector(".ring:hover, .ring:focus-within, .ring.open")) return;
+            var cores = (data.cpu_cores || []).map(function (item) { return "<em>" + esc(item.name) + " " + pct(item.percent) + "</em>"; }).join("");
+            var mhz = data.cpu_mhz ? Number(data.cpu_mhz).toFixed(0) + " MHz" : "-";
+            document.getElementById("pop-cpu").innerHTML = "<div class='title'>" + esc(data.cpu_model) + "</div><div class='pairs'><div><span>" + esc(I18n.t("home.pop.physical")) + "</span><b>" + data.physical_cores + "</b></div><div><span>" + esc(I18n.t("home.pop.logical")) + "</span><b>" + data.cores + "</b></div><div><span>" + esc(I18n.t("home.pop.freq")) + "</span><b>" + mhz + "</b></div></div><div class='cores'><span>" + esc(I18n.t("home.pop.coreUsage")) + "</span><div class='core-list'>" + (cores || "-") + "</div></div><button type='button' class='more'>" + esc(I18n.t("home.pop.cpuUsage")) + " <i>▾</i></button><div class='fold'><div class='usage'>" + usageCell(I18n.t("home.pop.user"), data.cpu_user) + usageCell(I18n.t("home.pop.system"), data.cpu_system) + usageCell("Nice", data.cpu_nice) + usageCell(I18n.t("home.pop.idle"), data.cpu_idle_percent) + usageCell(I18n.t("home.pop.iowait"), data.cpu_iowait) + usageCell(I18n.t("home.pop.irq"), data.cpu_irq) + usageCell(I18n.t("home.pop.softirq"), data.cpu_softirq) + usageCell(I18n.t("home.pop.steal"), data.cpu_steal) + "</div></div><button type='button' class='more'>" + esc(I18n.t("home.pop.cpuTop")) + " <i>▾</i></button><div class='fold'>" + procRows(data.cpu_top, false) + "</div>";
+            document.getElementById("pop-ram").innerHTML = "<div class='title'>" + esc(I18n.t("home.pop.ramTitle")) + "</div><table class='nums'><tr class='k'><td>" + esc(I18n.t("home.pop.total")) + "</td><td>" + esc(I18n.t("home.pop.used")) + "</td><td>" + esc(I18n.t("home.pop.free")) + "</td><td>" + esc(I18n.t("home.pop.available")) + "</td></tr><tr class='v'><td>" + size(data.ram_total) + "</td><td>" + size(data.ram_used) + "</td><td>" + size(data.ram_free) + "</td><td>" + size(data.ram_available) + "</td></tr><tr class='k'><td>" + esc(I18n.t("home.pop.shared")) + "</td><td>" + esc(I18n.t("home.pop.cached")) + "</td><td>" + esc(I18n.t("home.pop.usage")) + "</td><td></td></tr><tr class='v'><td>" + size(data.ram_shared) + "</td><td>" + size(data.ram_cached) + "</td><td>" + pct(data.ram_percent) + "</td><td></td></tr></table><button type='button' class='more'>" + esc(I18n.t("home.pop.ramTop")) + " <i>▾</i></button><div class='fold'>" + procRows(data.ram_top, true) + "</div>";
+            document.getElementById("pop-disk").innerHTML = "<div class='kv'><span>" + esc(I18n.t("home.pop.mount")) + "</span><b>" + esc(data.disk_mount) + "</b></div><div class='kv'><span>" + esc(I18n.t("home.pop.type")) + "</span><b>" + esc(data.disk_fstype) + "</b></div><div class='kv'><span>" + esc(I18n.t("home.pop.filesystem")) + "</span><b>" + esc(data.disk_source) + "</b></div><div class='title'>" + esc(I18n.t("home.pop.inode")) + "</div><table class='nums'><tr class='k'><td>" + esc(I18n.t("home.pop.total")) + "</td><td>" + esc(I18n.t("home.pop.used")) + "</td><td>" + esc(I18n.t("home.pop.free")) + "</td><td>" + esc(I18n.t("home.pop.usage")) + "</td></tr><tr class='v'><td>" + data.inode_total + "</td><td>" + data.inode_used + "</td><td>" + data.inode_free + "</td><td>" + pct(data.inode_percent) + "</td></tr></table><div class='title'>" + esc(I18n.t("home.pop.disk")) + "</div><table class='nums'><tr class='k'><td>" + esc(I18n.t("home.pop.total")) + "</td><td>" + esc(I18n.t("home.pop.used")) + "</td><td>" + esc(I18n.t("home.pop.free")) + "</td><td>" + esc(I18n.t("home.pop.usage")) + "</td></tr><tr class='v'><td>" + size(data.disk_total) + "</td><td>" + size(data.disk_used) + "</td><td>" + size(data.disk_free) + "</td><td>" + pct(data.disk_percent) + "</td></tr></table>";
+            document.querySelectorAll(".more").forEach(function (button) {
+                button.onclick = function (event) { event.preventDefault(); button.nextElementSibling.classList.toggle("show"); };
+            });
+            document.querySelectorAll(".kill").forEach(function (button) {
+                button.onclick = function (event) {
+                    event.preventDefault();
+                    var pid = button.getAttribute("data-pid");
+                    var name = button.getAttribute("data-name");
+                    var api = (window.parent && window.parent.layer) || window.layer;
+                    function toast(message, ok) {
+                        if (api && api.msg) api.msg(message, { icon: ok ? 1 : 2, time: ok ? 2000 : 3000, shade: 0, shadeClose: true });
+                    }
+                    function kill() {
+                        fetch("/Home/KillProcess", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pid: Number(pid) }) })
+                            .then(function (response) { return response.json(); })
+                            .then(function (result) {
+                                if (result.error) { toast(I18n.text(result.error), false); return; }
+                                toast(I18n.t("home.pop.ended", { name: name }), true);
+                                var row = button.closest("tr");
+                                if (row) row.remove();
+                            })
+                            .catch(function () { toast(I18n.t("home.pop.endFail"), false); });
+                    }
+                    if (api && api.confirm) {
+                        api.confirm(I18n.t("home.pop.endAsk", { name: name, pid: pid }), function (index) { api.close(index); kill(); });
+                    } else {
+                        kill();
+                    }
+                };
+            });
+        }
+        function currentPoint(data) {
+            return { label: new Date().toTimeString().slice(0, 8), net: data.net || {}, read: data.disk_read_rate || 0, write: data.disk_write_rate || 0, ioOps: data.disk_io_ops || 0, ioMs: data.disk_io_ms || 0 };
+        }
+        function nicStat(point) {
+            var net = point.net || {};
+            return net[nic] || net.all || { rx_rate: 0, tx_rate: 0, rx_total: 0, tx_total: 0 };
+        }
+        function pills(point) {
+            var scale = axisScale();
+            var unit = { div: scale.div, name: scale.name.replace("/s", "") };
+            document.getElementById("nic-box").style.display = mode === "net" ? "" : "none";
+            if (mode === "net") {
+                var stat = nicStat(point);
+                document.getElementById("pills").innerHTML = "<span class='pill'>" + esc(I18n.t("home.up")) + " " + formatUnit(stat.tx_rate, unit) + "/s</span><span class='pill'>" + esc(I18n.t("home.down")) + " " + formatUnit(stat.rx_rate, unit) + "/s</span><span class='pill'>" + esc(I18n.t("home.txTotal")) + " " + size(stat.tx_total) + "</span><span class='pill'>" + esc(I18n.t("home.rxTotal")) + " " + size(stat.rx_total) + "</span>";
+            } else {
+                document.getElementById("pills").innerHTML = "<span class='pill'>" + esc(I18n.t("home.read")) + " " + formatUnit(point.read, unit) + "</span><span class='pill'>" + esc(I18n.t("home.write")) + " " + formatUnit(point.write, unit) + "</span><span class='pill'>" + esc(I18n.t("home.ioOps")) + " " + formatCount(point.ioOps) + "</span><span class='pill'>" + esc(I18n.t("home.ioDelay")) + " " + formatDelay(point.ioMs) + "</span>";
+            }
+        }
+        function axisScale() {
+            var maxBytes = 0;
+            samples.forEach(function (point) {
+                if (mode === "net") {
+                    var stat = nicStat(point);
+                    maxBytes = Math.max(maxBytes, stat.tx_rate || 0, stat.rx_rate || 0);
+                } else {
+                    maxBytes = Math.max(maxBytes, point.read || 0, point.write || 0);
+                }
+            });
+            var unit = byteUnit(maxBytes);
+            return { div: unit.div, name: unit.name + "/s", floor: unit.floor };
+        }
+        var chart = window.echarts ? echarts.init(document.getElementById("chart")) : null;
+        function renderChart() {
+            if (!chart) return;
+            var scale = axisScale();
+            var peak = 0;
+            samples.forEach(function (point) {
+                peak = Math.max(peak, valueLater(point, 0), valueLater(point, 1));
+            });
+            function valueLater(point, index) {
+                if (mode === "net") {
+                    var stat = nicStat(point);
+                    return (index === 0 ? stat.tx_rate : stat.rx_rate) / scale.div;
+                }
+                return (index === 0 ? point.read : point.write) / scale.div;
+            }
+            var rawTop = Math.max(scale.floor, peak * 1.25);
+            var magnitude = Math.pow(10, Math.floor(Math.log10(rawTop)));
+            var fraction = rawTop / magnitude;
+            var nice = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10;
+            var top = nice * magnitude;
+            var names = mode === "net" ? [I18n.t("home.up"), I18n.t("home.down")] : [I18n.t("home.read"), I18n.t("home.write")];
+            var colors = ["#7dcea0", "#f0c24b"];
+            var zoomStart = 0;
+            var zoomEnd = 100;
+            var current = null;
+            try { current = chart.getOption(); } catch (e) { current = null; }
+            if (current && current.dataZoom && current.dataZoom.length && current.dataZoom[0].start != null) {
+                zoomStart = current.dataZoom[0].start;
+                zoomEnd = current.dataZoom[0].end;
+            }
+            chart.setOption({
+                animation: false,
+                grid: { left: 56, right: 16, top: 32, bottom: 58 },
+                legend: { data: names, right: 8, top: 0, icon: "circle", itemWidth: 8, itemHeight: 8, textStyle: { color: "#909399", fontSize: 12 } },
+                tooltip: {
+                    trigger: "axis",
+                    backgroundColor: "#fff",
+                    borderWidth: 0,
+                    extraCssText: "box-shadow: 0 6px 16px rgba(0,0,0,.12);",
+                    textStyle: { color: "#606266", fontSize: 12 },
+                    formatter: function (items) {
+                        if (!items || !items.length) return "";
+                        var html = items[0].axisValue;
+                        items.forEach(function (item) {
+                            var text = Number(item.data) || 0;
+                            html += "<br>" + item.marker + item.seriesName + "：" + (text === 0 ? "0 " + scale.name : text.toFixed(2) + " " + scale.name);
+                        });
+                        return html;
+                    }
+                },
+                xAxis: { type: "category", boundaryGap: false, data: samples.map(function (point) { return point.label; }), axisTick: { show: false }, axisLine: { lineStyle: { color: "#e6eaf0" } }, axisLabel: { color: "#909399", fontSize: 11 } },
+                yAxis: { type: "value", name: "(" + scale.name + ")", nameTextStyle: { color: "#909399", fontSize: 11 }, min: 0, max: top, interval: top / 5, axisLabel: { color: "#909399", fontSize: 11 }, splitLine: { lineStyle: { color: "#eef1f6", type: "dashed" } } },
+                dataZoom: [{ type: "slider", show: true, start: zoomStart, end: zoomEnd, height: 22, bottom: 4, borderColor: "#e6eaf0", fillerColor: "rgba(76,154,255,.18)", handleSize: 12, showDetail: false, brushSelect: false }],
+                series: [0, 1].map(function (index) {
+                    var item = { name: names[index], type: "line", smooth: 0.3, showSymbol: false, data: samples.map(function (point) { return valueLater(point, index); }), lineStyle: { width: 1.6, color: colors[index] }, itemStyle: { color: colors[index] } };
+                    if (index === 0) item.areaStyle = { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: "rgba(76,154,255,0.55)" }, { offset: 1, color: "rgba(76,154,255,0.06)" }]) };
+                    return item;
+                })
+            }, true);
+        }
+        function ratLabel(rat) {
+            return { lte: "LTE", umts: "WCDMA", gsm: "GSM", cdma: "CDMA", nr: "NR" }[rat] || (rat ? String(rat).toUpperCase() : "-");
+        }
+        var neighborWidths = null;
+        function neighborHead(text, index) {
+            var width = neighborWidths && neighborWidths[index] ? " style=\"width:" + neighborWidths[index] + "px\"" : "";
+            return "<th" + width + "><span class=\"th-text\">" + esc(text) + "</span><i class=\"col-resize\" data-col=\"" + index + "\"></i></th>";
+        }
+        function paintRadio(data) {
+            document.getElementById("sim-operator").textContent = data.sim_operator || "-";
+            document.getElementById("sim-number").textContent = data.sim_number || "-";
+            var access = data.sim_access || {};
+            document.getElementById("sim-rat").textContent = ratLabel(access.rat);
+            document.getElementById("sim-band").textContent = access.band || "-";
+            var items = access.items || [];
+            document.getElementById("sim-grid").innerHTML = items.map(function (item) {
+                return "<div><span>" + esc(I18n.t(item.key)) + "</span><b>" + esc(item.value || "-") + "</b></div>";
+            }).join("");
+            var labels = [I18n.t("cell.col.type"), I18n.t("cell.col.id"), I18n.t("cell.col.channel"), I18n.t("cell.col.band"), I18n.t("cell.col.signal"), I18n.t("cell.col.quality")];
+            var head = "<tr>" + labels.map(function (label, index) { return neighborHead(label, index); }).join("") + "</tr>";
+            var neighbors = data.sim_neighbors || [];
+            var body = neighbors.length ? neighbors.map(function (item) {
+                return "<tr><td>" + esc(ratLabel(item.rat)) + "</td><td>" + esc(item.identity || "-") + "</td><td>" + esc(item.channel || "-") + "</td><td>" + esc(item.band || "-") + "</td><td>" + esc(item.power || "-") + "</td><td>" + esc(item.quality || "-") + "</td></tr>";
+            }).join("") : "<tr><td class='empty' colspan='6'>" + esc(I18n.t("cell.none")) + "</td></tr>";
+            var table = document.getElementById("sim-neighbors");
+            table.innerHTML = "<thead>" + head + "</thead><tbody>" + body + "</tbody>";
+            if (neighborWidths) {
+                table.classList.add("col-locked");
+                table.style.width = neighborWidths.reduce(function (sum, width) { return sum + width; }, 0) + "px";
+            }
+        }
+        // 表头右缘拖动改列宽。刷新表格时沿用已拖过的宽度，空表也保留表头。
+        function bindNeighborResize() {
+            var table = document.getElementById("sim-neighbors");
+            var drag = null;
+            table.addEventListener("mousedown", function (event) {
+                var handle = event.target.closest && event.target.closest(".col-resize");
+                if (!handle || !table.contains(handle)) return;
+                event.preventDefault();
+                var ths = table.querySelectorAll("thead th");
+                if (!neighborWidths) {
+                    neighborWidths = Array.prototype.map.call(ths, function (th) { return Math.round(th.getBoundingClientRect().width); });
+                }
+                var index = Number(handle.getAttribute("data-col"));
+                drag = { index: index, startX: event.clientX, startW: neighborWidths[index] };
+                if (ths[index]) ths[index].classList.add("is-resizing");
+                document.body.style.cursor = "col-resize";
+                document.body.style.userSelect = "none";
+            });
+            window.addEventListener("mousemove", function (event) {
+                if (!drag) return;
+                var width = Math.max(48, Math.round(drag.startW + event.clientX - drag.startX));
+                neighborWidths[drag.index] = width;
+                var ths = table.querySelectorAll("thead th");
+                var total = 0;
+                for (var i = 0; i < neighborWidths.length; i++) {
+                    total += neighborWidths[i];
+                    if (ths[i]) ths[i].style.width = neighborWidths[i] + "px";
+                }
+                table.classList.add("col-locked");
+                table.style.width = total + "px";
+            });
+            window.addEventListener("mouseup", function () {
+                if (!drag) return;
+                var ths = table.querySelectorAll("thead th");
+                if (ths[drag.index]) ths[drag.index].classList.remove("is-resizing");
+                drag = null;
+                document.body.style.cursor = "";
+                document.body.style.userSelect = "";
+            });
+        }
+        function paintBoard(data) {
+            paintRing("cpu-chart", I18n.t("home.cpu"), data.cpu);
+            paintRing("ram-chart", I18n.t("home.memory"), data.ram_percent);
+            paintRing("disk-chart", I18n.t("home.storage"), data.disk_percent);
+            document.getElementById("cpu-foot").textContent = I18n.t("home.cores", { used: data.cpu_used_cores.toFixed(2), cores: data.cores });
+            document.getElementById("ram-foot").textContent = size(data.ram_used) + " / " + size(data.ram_total);
+            document.getElementById("disk-foot").textContent = size(data.disk_used) + " / " + size(data.disk_total);
+            document.getElementById("sys-imei").textContent = data.imei || "-";
+            paintRadio(data);
+        }
+        async function loadMetrics() {
+            try {
+                var response = await fetch("/Home/Metrics", { credentials: "same-origin" });
+                var data = await response.json();
+                if (!response.ok || data.error) {
+                    if (data && data.error === "error.session") { window.top.location.href = "/login"; return; }
+                    throw new Error(I18n.text((data && data.error) || "error.metrics.device"));
+                }
+                latest = data;
+                paintBoard(data);
+                document.getElementById("sys-serial").textContent = data.serial || "-";
+                document.getElementById("sys-os").textContent = data.os_name || "-";
+                document.getElementById("sys-kernel").textContent = data.kernel || "-";
+                document.getElementById("sys-arch").textContent = data.arch || "-";
+                document.getElementById("sys-boot").textContent = data.boot_time || "-";
+                if (typeof data.uptime_seconds === "number") uptimeBase = { seconds: data.uptime_seconds, at: Date.now() };
+                renderUptime();
+                var select = document.getElementById("nic");
+                var known = Array.from(select.options).map(function (item) { return item.value; });
+                data.nics.forEach(function (name) { if (known.indexOf(name) < 0) select.add(new Option(name, name)); });
+                fillPops(data);
+                samples.push(currentPoint(data));
+                if (samples.length > 60) samples.shift();
+                pills(samples[samples.length - 1]);
+                renderChart();
+                document.getElementById("meter-error").textContent = "";
+            } catch (err) {
+                document.getElementById("meter-error").textContent = err.message;
+            }
+        }
+        document.getElementById("tab-net").onclick = function () { mode = "net"; document.getElementById("tab-net").className = "on"; document.getElementById("tab-disk").className = ""; if (samples.length) { pills(samples[samples.length - 1]); renderChart(); } };
+        document.getElementById("tab-disk").onclick = function () { mode = "disk"; document.getElementById("tab-disk").className = "on"; document.getElementById("tab-net").className = ""; if (samples.length) { pills(samples[samples.length - 1]); renderChart(); } };
+        document.getElementById("nic").onchange = function (event) { nic = event.target.value; if (samples.length) { pills(samples[samples.length - 1]); renderChart(); } };
+        window.addEventListener("resize", function () {
+            if (chart) chart.resize();
+            Object.keys(ringCharts).forEach(function (id) { ringCharts[id].resize(); });
+        });
+        document.querySelectorAll(".ring").forEach(function (ring) {
+            var timer = null;
+            var pop = ring.querySelector(".pop");
+            function show() {
+                clearTimeout(timer);
+                ring.classList.add("open");
+            }
+            function hide() {
+                clearTimeout(timer);
+                timer = setTimeout(function () { ring.classList.remove("open"); }, 400);
+            }
+            ring.addEventListener("mouseenter", show);
+            ring.addEventListener("mouseleave", hide);
+            pop.addEventListener("mouseenter", show);
+        });
+        var uptimeBase = null;
+        function formatDuration(total) {
+            total = Math.max(0, Math.floor(total));
+            var days = Math.floor(total / 86400);
+            var hours = Math.floor(total % 86400 / 3600);
+            var minutes = Math.floor(total % 3600 / 60);
+            var seconds = total % 60;
+            var parts = [];
+            if (days > 0) parts.push(I18n.t("home.duration.day", { n: days }));
+            parts.push(I18n.t("home.duration.hour", { n: hours }));
+            parts.push(I18n.t("home.duration.minute", { n: minutes }));
+            parts.push(I18n.t("home.duration.second", { n: seconds }));
+            return parts.join(" ");
+        }
+        function renderUptime() {
+            if (!uptimeBase) return;
+            var seconds = uptimeBase.seconds + (Date.now() - uptimeBase.at) / 1000;
+            document.getElementById("sys-uptime").textContent = formatDuration(seconds);
+        }
+        setInterval(renderUptime, 1000);
+        bindNeighborResize();
+        paintRadio({});
+        loadMetrics();
+        if (window.EventSource) {
+            var source = new EventSource("/events");
+            source.addEventListener("metrics", function (event) {
+                try {
+                    var data = JSON.parse(event.data);
+                    if (data && !data.error) {
+                        latest = data;
+                        paintBoard(data);
+                        if (typeof data.uptime_seconds === "number") uptimeBase = { seconds: data.uptime_seconds, at: Date.now() };
+                        fillPops(data);
+                        samples.push(currentPoint(data));
+                        if (samples.length > 60) samples.shift();
+                        pills(samples[samples.length - 1]);
+                        renderChart();
+                    }
+                } catch (err) {}
+            });
+        } else {
+            setInterval(loadMetrics, 2000);
+        }
+    </script>
+</body>
+</html>
