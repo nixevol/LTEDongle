@@ -1,7 +1,7 @@
 {
   "nav": {
     "home": "Home",
-    "imei": "IMEI",
+    "imei": "IMEI Tool",
     "sms": "Messages",
     "inbox": "Inbox",
     "compose": "New message",
@@ -140,6 +140,7 @@
     "operator": "Operator",
     "number": "Number",
     "access": "Serving cell",
+    "noreg": "Not registered",
     "neighbors": "Neighbors",
     "none": "None",
     "band": "Band",
@@ -173,30 +174,34 @@
     }
   },
   "imei": {
-    "title": "IMEI",
+    "title": "IMEI Tool",
     "reread": "Read again",
     "randomNow": "Randomize now",
     "current": "Current IMEI",
+    "original": "Original IMEI",
     "reading": "Reading",
+    "changing": "Changing",
     "unread": "Unavailable",
     "changeTo": "Change to",
-    "placeholder": "15 digits, check digit required",
+    "placeholder": "15-digit IMEI",
     "write": "Write",
     "auto": "Automatic change",
     "enable": "Enabled",
+    "reboot": "Reboot after a change",
+    "rebooting": "The device will reboot",
     "interval": "Interval",
     "mode": "Mode",
     "random": "Random IMEI",
-    "list": "Cycle the list",
-    "savePlan": "Save schedule",
-    "nextInList": "Use the next in the list",
-    "cycle": "Cycle list",
-    "cycleHint": "One 15-digit IMEI per line. Rotation starts at the first entry and wraps around.",
+    "list": "From the list",
+    "savePlan": "Save",
+    "nextInList": "Next in list",
+    "cycle": "IMEI list",
+    "cycleHint": "One 15-digit IMEI per line",
     "saveList": "Save list",
     "history": "Change log",
     "off": "Automatic change is off",
-    "soon": "soon",
-    "next": "Every {every} {unit} · {mode} · next {when}",
+    "soon": "Due now",
+    "next": "Next {when}",
     "done": "Done",
     "saved": "Saved",
     "ok": "Success",
@@ -205,6 +210,8 @@
       "index": "No.",
       "uses": "Uses",
       "date": "Date",
+      "before": "Before",
+      "after": "After",
       "action": "Action"
     },
     "unit": {
@@ -322,6 +329,23 @@
     "againRequired": "Confirmation is required",
     "submit": "Save"
   },
+  "band": {
+    "lock": "Lock bands",
+    "title": "Band lock",
+    "all": "Allow all",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Saved. The modem will search again",
+    "note": "Saving makes the modem search again",
+    "group": {
+      "lte": "LTE",
+      "nr": "NR",
+      "umts": "WCDMA",
+      "gsm": "GSM",
+      "cdma": "CDMA",
+      "other": "Other"
+    }
+  },
   "error": {
     "session": "Sign in again",
     "saved": "Saved",
@@ -375,6 +399,14 @@
       "start": "Could not run mmcli: {detail}",
       "empty": "mmcli returned nothing",
       "fail": "mmcli failed"
+    },
+    "band": {
+      "modem": "No modem is available",
+      "empty": "This modem did not report any settable bands",
+      "none": "Keep at least one band",
+      "unknown": "That band is not supported by this modem",
+      "device": "Band lock is only available on the device",
+      "state": "The modem is not ready for band lock"
     }
   }
 }

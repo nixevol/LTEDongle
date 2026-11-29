@@ -140,6 +140,7 @@
     "operator": "電信業者",
     "number": "門號",
     "access": "接入資訊",
+    "noreg": "未接入",
     "neighbors": "鄰區清單",
     "none": "暫無",
     "band": "頻段",
@@ -177,26 +178,30 @@
     "reread": "重新讀取",
     "randomNow": "立即隨機更換",
     "current": "目前 IMEI",
+    "original": "原始 IMEI",
     "reading": "讀取中",
+    "changing": "更換中",
     "unread": "無法讀取",
     "changeTo": "更換為",
-    "placeholder": "15 位數字，需通過校驗",
+    "placeholder": "15 位 IMEI",
     "write": "寫入",
     "auto": "自動更換",
     "enable": "啟用",
+    "reboot": "更換後自動重新開機",
+    "rebooting": "裝置即將重新開機",
     "interval": "間隔",
     "mode": "方式",
     "random": "隨機 IMEI",
-    "list": "清單循環",
-    "savePlan": "儲存自動設定",
-    "nextInList": "依清單換下一個",
-    "cycle": "循環清單",
-    "cycleHint": "一行一個 15 位 IMEI。儲存後從第一筆開始，到結尾再回到開頭。",
+    "list": "依清單",
+    "savePlan": "儲存",
+    "nextInList": "依清單更換",
+    "cycle": "更換清單",
+    "cycleHint": "一行一個 15 位 IMEI",
     "saveList": "儲存清單",
     "history": "更換紀錄",
     "off": "尚未啟用自動更換",
-    "soon": "即將",
-    "next": "每 {every} {unit} · {mode} · 下次 {when}",
+    "soon": "即將更換",
+    "next": "下次 {when}",
     "done": "已完成",
     "saved": "已儲存",
     "ok": "成功",
@@ -205,6 +210,8 @@
       "index": "序號",
       "uses": "使用次數",
       "date": "日期",
+      "before": "更換前",
+      "after": "更換後",
       "action": "操作"
     },
     "unit": {
@@ -322,6 +329,23 @@
     "againRequired": "請再輸入一次新密碼",
     "submit": "確認變更"
   },
+  "band": {
+    "lock": "鎖頻",
+    "title": "鎖頻",
+    "all": "全部允許",
+    "save": "儲存",
+    "cancel": "取消",
+    "saved": "已儲存，基頻將重新搜網",
+    "note": "儲存後會重新搜網",
+    "group": {
+      "lte": "LTE",
+      "nr": "NR",
+      "umts": "WCDMA",
+      "gsm": "GSM",
+      "cdma": "CDMA",
+      "other": "其他"
+    }
+  },
   "error": {
     "session": "登入已失效，請重新登入",
     "saved": "已儲存",
@@ -375,6 +399,14 @@
       "start": "無法執行 mmcli：{detail}",
       "empty": "mmcli 沒有輸出",
       "fail": "mmcli 失敗"
+    },
+    "band": {
+      "modem": "沒有可用的數據機",
+      "empty": "這臺數據機沒有回報可設定的頻段",
+      "none": "至少保留一個頻段",
+      "unknown": "頻段不在這臺數據機的支援清單裡",
+      "device": "鎖頻只能在裝置上設定",
+      "state": "數據機還沒就緒，暫時不能鎖頻"
     }
   }
 }

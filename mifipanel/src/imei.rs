@@ -258,6 +258,14 @@ fn restart_modemmanager() {
     let _ = std::process::Command::new("systemctl").args(["restart", "ModemManager"]).status();
 }
 
+pub fn schedule_reboot() {
+    #[cfg(target_os = "linux")]
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(800));
+        let _ = std::process::Command::new("systemctl").args(["reboot"]).status();
+    });
+}
+
 #[cfg(target_os = "linux")]
 struct DiagPort {
     file: std::fs::File,
@@ -455,6 +463,11 @@ pub struct Plan {
     pub history: Vec<Change>,
     #[serde(default)]
     pub uses: std::collections::BTreeMap<String, u32>,
+    // 第一次从基带读到的号码。之后写入不再覆盖，用来在卡片上显示并可对照复原。
+    #[serde(default)]
+    pub original: String,
+    #[serde(default)]
+    pub reboot: bool,
 }
 
 fn one() -> u32 { 1 }
@@ -463,12 +476,35 @@ fn random_mode() -> String { "random".into() }
 
 impl Default for Plan {
     fn default() -> Self {
-        Self { enabled: false, every: 1, unit: day_unit(), mode: random_mode(), list: Vec::new(), cursor: 0, next_unix: 0, history: Vec::new(), uses: std::collections::BTreeMap::new() }
+        Self { enabled: false, every: 1, unit: day_unit(), mode: random_mode(), list: Vec::new(), cursor: 0, next_unix: 0, history: Vec::new(), uses: std::collections::BTreeMap::new(), original: String::new(), reboot: false }
     }
 }
 
 pub fn load_plan(root: &Path) -> Plan {
     fs::read(root.join("imei.json")).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+}
+
+/// 基带没有单独的出厂号码接口，当前读数会随写入改变。只在还没有原始号码时记下这一次，之后不再覆盖。
+pub fn ensure_original(plan: &mut Plan, current: &str) -> bool {
+    if validate(&plan.original).is_ok() {
+        return false;
+    }
+    if validate(current).is_ok() {
+        plan.original = current.to_string();
+        return true;
+    }
+    false
+}
+
+pub fn capture_original(root: &Path) {
+    let mut plan = load_plan(root);
+    if validate(&plan.original).is_ok() {
+        return;
+    }
+    let Ok(current) = read() else { return };
+    if ensure_original(&mut plan, &current) {
+        let _ = store_plan(root, &plan);
+    }
 }
 
 pub fn store_plan(root: &Path, plan: &Plan) -> Result<(), String> {
@@ -484,8 +520,10 @@ pub fn apply_change(root: &Path, mode: &str, chosen: Option<String>) -> Result<S
         None => random_like(&current),
     };
     validate(&target)?;
-    let result = save(&target);
+    let changed = current != target;
     let mut plan = load_plan(root);
+    ensure_original(&mut plan, &current);
+    let result = save(&target);
     plan.history.insert(0, Change {
         at: now_text(),
         from: if current.is_empty() { "-".into() } else { current },
@@ -500,6 +538,9 @@ pub fn apply_change(root: &Path, mode: &str, chosen: Option<String>) -> Result<S
         *plan.uses.entry(target.clone()).or_insert(0) += 1;
     }
     let _ = store_plan(root, &plan);
+    if result.is_ok() && changed && plan.reboot {
+        schedule_reboot();
+    }
     result.map(|_| target)
 }
 
@@ -612,5 +653,25 @@ mod tests {
         assert!(validate(&random).is_ok());
         assert_eq!(&random[..8], &imei[..8]);
         assert_eq!(parse_imei_line("IMEI: '490154203237518'\n").as_deref(), Some("490154203237518"));
+    }
+
+    #[test]
+    fn original_stays_at_the_first_baseband_value() {
+        let body = [4u8, 9, 0, 1, 5, 4, 2, 0, 3, 2, 3, 7, 5, 1];
+        let mut first = body.iter().map(|digit| char::from(b'0' + digit)).collect::<String>();
+        first.push(char::from(b'0' + luhn_digit(&body)));
+        let mut plan = Plan::default();
+        assert!(ensure_original(&mut plan, &first));
+        assert_eq!(plan.original, first);
+        plan.history.push(Change {
+            at: "later".into(),
+            from: first.clone(),
+            to: "490154203237526".into(),
+            mode: "random".into(),
+            ok: true,
+            message: String::new(),
+        });
+        assert!(!ensure_original(&mut plan, "490154203237526"));
+        assert_eq!(plan.original, first);
     }
 }

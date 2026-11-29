@@ -37,11 +37,16 @@ async fn server() -> Result<(), String> {
     let app = Arc::new(AppState::new(store, modem, web.clone(), data.clone()));
     let watcher = Arc::clone(&app);
     tokio::spawn(async move { live::watch(watcher).await });
+    let original_root = data.clone();
+    tokio::task::spawn_blocking(move || imei::capture_original(&original_root)).await.ok();
+    let retry_root = data.clone();
     tokio::spawn(imei::supervise(data));
     let publisher = Arc::clone(&app);
     tokio::spawn(async move { publish_metrics(publisher).await });
     tokio::spawn(async move {
         loop {
+            let root = retry_root.clone();
+            tokio::task::spawn_blocking(move || imei::capture_original(&root)).await.ok();
             tokio::task::spawn_blocking(imei::refresh_cache).await.ok();
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         }

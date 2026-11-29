@@ -140,6 +140,7 @@
     "operator": "运营商",
     "number": "手机号码",
     "access": "接入信息",
+    "noreg": "未接入",
     "neighbors": "邻区清单",
     "none": "暂无",
     "band": "频段",
@@ -177,26 +178,30 @@
     "reread": "重新读取",
     "randomNow": "立即随机更换",
     "current": "当前 IMEI",
+    "original": "原始 IMEI",
     "reading": "读取中",
+    "changing": "更换中",
     "unread": "未能读取",
     "changeTo": "更换为",
-    "placeholder": "15 位数字，需通过校验",
+    "placeholder": "15 位 IMEI",
     "write": "写入",
     "auto": "自动更换",
     "enable": "启用",
+    "reboot": "更换后自动重启",
+    "rebooting": "设备即将重启",
     "interval": "间隔",
     "mode": "方式",
     "random": "随机 IMEI",
-    "list": "列表循环",
-    "savePlan": "保存自动设置",
-    "nextInList": "按列表换下一个",
-    "cycle": "循环列表",
-    "cycleHint": "一行一个 15 位 IMEI。保存后从第一条开始，到末尾再回到开头。",
+    "list": "按列表",
+    "savePlan": "保存",
+    "nextInList": "按列表更换",
+    "cycle": "更换列表",
+    "cycleHint": "一行一个 15 位 IMEI",
     "saveList": "保存列表",
     "history": "更换记录",
     "off": "自动更换未启用",
-    "soon": "即将",
-    "next": "每 {every} {unit} · {mode} · 下次 {when}",
+    "soon": "即将更换",
+    "next": "下次 {when}",
     "done": "已完成",
     "saved": "已保存",
     "ok": "成功",
@@ -205,6 +210,8 @@
       "index": "序号",
       "uses": "使用次数",
       "date": "日期",
+      "before": "更换前",
+      "after": "更换后",
       "action": "操作"
     },
     "unit": {
@@ -322,6 +329,23 @@
     "againRequired": "请再次输入新密码",
     "submit": "确认修改"
   },
+  "band": {
+    "lock": "锁频",
+    "title": "锁频",
+    "all": "全部允许",
+    "save": "保存",
+    "cancel": "取消",
+    "saved": "已保存，基带将重新搜网",
+    "note": "保存后会重新搜网",
+    "group": {
+      "lte": "LTE",
+      "nr": "NR",
+      "umts": "WCDMA",
+      "gsm": "GSM",
+      "cdma": "CDMA",
+      "other": "其他"
+    }
+  },
   "error": {
     "session": "登录已失效，请重新登录",
     "saved": "已保存",
@@ -375,6 +399,14 @@
       "start": "无法运行 mmcli：{detail}",
       "empty": "mmcli 没有输出",
       "fail": "mmcli 失败"
+    },
+    "band": {
+      "modem": "没有可用的调制解调器",
+      "empty": "这只猫没有报告可设置的频段",
+      "none": "至少保留一个频段",
+      "unknown": "频段不在这只猫的支持列表里",
+      "device": "锁频只能在设备上设置",
+      "state": "调制解调器还没就绪，暂时不能锁频"
     }
   }
 }

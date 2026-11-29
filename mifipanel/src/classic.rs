@@ -19,6 +19,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/Home/GetLogo", get(logo))
         .route("/Home/Welcome", get(welcome))
         .route("/Home/Metrics", get(metrics))
+        .route("/Home/Bands", get(bands_get).post(bands_set))
         .route("/Home/KillProcess", post(kill_process))
         .route("/Home/Imei", get(imei_page))
         .route("/Home/Imei/Status", get(imei_status))
@@ -26,6 +27,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/Home/Imei/Plan", post(imei_plan_save))
         .route("/Home/Imei/List", post(imei_list_save))
         .route("/Home/Imei/Now", post(imei_now))
+        .route("/Home/Imei/Reboot", post(imei_reboot_flag))
         .route("/Home/Sendedsms", get(sent_page))
         .route("/Home/Sms_list", get(sent_list))
         .route("/Home/Tempdsms", get(draft_page))
@@ -155,6 +157,32 @@ struct KillBody {
     pid: i32,
 }
 
+async fn bands_get(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    match block_modem(Arc::clone(&app), |_| mmcli::band_status()).await {
+        Ok(status) => axum::Json(status).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err})).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct BandBody {
+    bands: Vec<String>,
+}
+
+async fn bands_set(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::Json(body): axum::Json<BandBody>) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    let bands = body.bands;
+    match block_modem(Arc::clone(&app), move |_| mmcli::apply_bands(&bands)).await {
+        Ok(()) => axum::Json(serde_json::json!({"ok": true})).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err})).into_response(),
+    }
+}
+
 async fn kill_process(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::Json(body): axum::Json<KillBody>) -> Response {
     if http::current_user(&app, &headers).is_none() {
         return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
@@ -201,7 +229,7 @@ async fn imei_status(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Re
     if http::current_user(&app, &headers).is_none() {
         return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
     }
-    let plan = crate::imei::load_plan(&app.data);
+    let mut plan = crate::imei::load_plan(&app.data);
     let current = {
         let cached = crate::imei::cached();
         if cached.is_empty() { crate::imei::read().unwrap_or_default() } else { cached }
@@ -209,8 +237,13 @@ async fn imei_status(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Re
     if !current.is_empty() {
         crate::imei::remember(&current);
     }
+    if crate::imei::ensure_original(&mut plan, &current) {
+        let _ = crate::imei::store_plan(&app.data, &plan);
+    }
     axum::Json(serde_json::json!({
         "current": current,
+        "original": plan.original,
+        "reboot": plan.reboot,
         "enabled": plan.enabled,
         "every": plan.every,
         "unit": plan.unit,
@@ -305,6 +338,23 @@ async fn imei_list_save(State(app): State<Arc<AppState>>, headers: HeaderMap, ax
         return axum::Json(serde_json::json!({"error": err})).into_response();
     }
     axum::Json(serde_json::json!({"ok": true, "count": plan.list.len()})).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct RebootFlag {
+    reboot: bool,
+}
+
+async fn imei_reboot_flag(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::Json(body): axum::Json<RebootFlag>) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    let mut plan = crate::imei::load_plan(&app.data);
+    plan.reboot = body.reboot;
+    if let Err(err) = crate::imei::store_plan(&app.data, &plan) {
+        return axum::Json(serde_json::json!({"error": err})).into_response();
+    }
+    axum::Json(serde_json::json!({"ok": true})).into_response()
 }
 
 #[derive(serde::Deserialize)]

@@ -21,6 +21,10 @@ flasher/runtime/
 flasher/target/
 mifipanel/target/
 mifipanel/data/
+
+# UFI003 内核源码与编译产物
+image/debian/UFI003_MB_V02/ufi003-kernel/
+image/debian/UFI003_MB_V02/dist/
 dist/
 
 # 设备侧配置与敏感产物

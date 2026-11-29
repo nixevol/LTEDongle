@@ -135,9 +135,11 @@ pub fn radio(modem: u32) -> Radio {
     if let Some((access, neighbors)) = qmi_radio() {
         found.access = access;
         found.neighbors = neighbors;
-    } else {
-        found.access = if fallback_access.items.is_empty() { lte_access("", "", "", "", "", "", "", "", "") } else { fallback_access };
+    } else if access_known(&fallback_access) {
+        found.access = fallback_access;
         found.neighbors = fallback_neighbors;
+    } else {
+        found.access = lte_access("", "", "", "", "", "", "", "");
     }
     if found.access.band.is_empty() {
         found.access.band = "-".into();
@@ -179,30 +181,30 @@ fn own_number(map: &std::collections::BTreeMap<String, String>) -> String {
     numbers.join("、")
 }
 
-fn field_item(key: &str, value: &str) -> CellItem {
-    CellItem { key: key.into(), value: shown(value) }
+fn slots(pairs: &[(&str, &str)]) -> Vec<CellItem> {
+    pairs.iter().map(|(key, value)| CellItem { key: (*key).into(), value: shown(value) }).collect()
+}
+
+fn rat_if_known(rat: &str, items: &[CellItem]) -> String {
+    if items.iter().any(|item| item.value != "-") { rat.into() } else { String::new() }
 }
 
 fn shown(value: &str) -> String {
     if value.is_empty() { "-".into() } else { value.to_string() }
 }
 
-fn lte_access(band: &str, tac: &str, pci: &str, eci: &str, earfcn: &str, rsrp: &str, rsrq: &str, sinr: &str, rssi: &str) -> Access {
-    Access {
-        rat: "lte".into(),
-        band: shown(band),
-        items: vec![
-            field_item("cell.band", band),
-            field_item("cell.tac", tac),
-            field_item("cell.pci", pci),
-            field_item("cell.eci", eci),
-            field_item("cell.earfcn", earfcn),
-            field_item("cell.rsrp", rsrp),
-            field_item("cell.rsrq", rsrq),
-            field_item("cell.sinr", sinr),
-            field_item("cell.rssi", rssi),
-        ],
-    }
+fn lte_access(band: &str, tac: &str, pci: &str, eci: &str, earfcn: &str, rsrp: &str, rsrq: &str, sinr: &str) -> Access {
+    let items = slots(&[
+        ("cell.band", band),
+        ("cell.tac", tac),
+        ("cell.pci", pci),
+        ("cell.eci", eci),
+        ("cell.earfcn", earfcn),
+        ("cell.rsrp", rsrp),
+        ("cell.rsrq", rsrq),
+        ("cell.sinr", sinr),
+    ]);
+    Access { rat: rat_if_known("lte", &items), band: shown(band), items }
 }
 
 fn access_from_mmcli(map: &std::collections::BTreeMap<String, String>) -> Access {
@@ -210,13 +212,13 @@ fn access_from_mmcli(map: &std::collections::BTreeMap<String, String>) -> Access
     let lac = kv_first(map, &["modem.location.3gpp.lac"]);
     let cid = kv_first(map, &["modem.location.3gpp.cid"]);
     if !tac.is_empty() {
-        return lte_access("", &tac, "", &cid, "", "", "", "", "");
+        return lte_access("", &tac, "", &cid, "", "", "", "");
     }
     if !lac.is_empty() || !cid.is_empty() {
         return Access {
             rat: "umts".into(),
             band: "-".into(),
-            items: vec![field_item("cell.band", ""), field_item("cell.lac", &lac), field_item("cell.cid", &cid), field_item("cell.uarfcn", ""), field_item("cell.psc", ""), field_item("cell.rscp", ""), field_item("cell.ecio", "")],
+            items: slots(&[("cell.lac", &lac), ("cell.cid", &cid), ("cell.uarfcn", ""), ("cell.psc", ""), ("cell.rscp", ""), ("cell.ecio", "")]),
         };
     }
     Access::default()
@@ -227,10 +229,9 @@ fn merge_signal(access: &mut Access, map: &std::collections::BTreeMap<String, St
         ("cell.rsrp", "modem.signal.lte.rsrp"),
         ("cell.rsrq", "modem.signal.lte.rsrq"),
         ("cell.sinr", "modem.signal.lte.snr"),
-        ("cell.rssi", "modem.signal.lte.rssi"),
     ];
     if access.items.is_empty() && pairs.iter().any(|(_, key)| !kv_first(map, &[key]).is_empty()) {
-        *access = lte_access("", "", "", "", "", "", "", "", "");
+        *access = lte_access("", "", "", "", "", "", "", "");
     }
     for (key, source) in pairs {
         let value = kv_first(map, &[source]);
@@ -239,6 +240,9 @@ fn merge_signal(access: &mut Access, map: &std::collections::BTreeMap<String, St
         }
         if let Some(item) = access.items.iter_mut().find(|item| item.key == key) {
             item.value = value;
+            if access.rat.is_empty() {
+                access.rat = "lte".into();
+            }
         }
     }
 }
@@ -442,6 +446,188 @@ fn trim_msg(text: &str) -> String {
     if text.is_empty() { "error.mmcli.fail".into() } else { text.chars().take(240).collect() }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct BandStatus {
+    pub supported: Vec<String>,
+    pub current: Vec<String>,
+    pub ready: bool,
+}
+
+pub fn band_status() -> Result<BandStatus, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let modem = active_modem()?;
+        let text = run(&["-m".into(), modem.to_string(), "-K".into()])?;
+        let status = parse_band_status(&text);
+        if status.supported.is_empty() {
+            return Err("error.band.empty".into());
+        }
+        return Ok(status);
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Err("error.band.device".into())
+    }
+}
+
+pub fn apply_bands(requested: &[String]) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let modem = active_modem()?;
+        let text = run(&["-m".into(), modem.to_string(), "-K".into()])?;
+        let status = parse_band_status(&text);
+        if status.supported.is_empty() {
+            return Err("error.band.empty".into());
+        }
+        if !status.ready {
+            return Err("error.band.state".into());
+        }
+        let chosen = normalize_bands(&status.supported, requested)?;
+        let arg = format!("--set-current-bands={}", chosen.join("|"));
+        let out = run(&["-m".into(), modem.to_string(), arg])?;
+        if out.to_ascii_lowercase().contains("error:") {
+            return Err(band_failure(&out));
+        }
+        return Ok(());
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = requested;
+        Err("error.band.device".into())
+    }
+}
+
+fn active_modem() -> Result<u32, String> {
+    let text = match run(&["-L".into()]) {
+        Ok(text) => text,
+        Err(err) if err.to_ascii_lowercase().contains("no modem") => return Err("error.band.modem".into()),
+        Err(err) => return Err(err),
+    };
+    let listed = parse_modem_indexes(&text);
+    if listed.is_empty() {
+        return Err("error.band.modem".into());
+    }
+    if let Some(chosen) = std::env::var("MIFIPANEL_MODEM").ok().and_then(|text| text.parse::<u32>().ok()) {
+        if listed.contains(&chosen) {
+            return Ok(chosen);
+        }
+    }
+    Ok(listed[0])
+}
+
+pub(crate) fn parse_modem_indexes(text: &str) -> Vec<u32> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(pos) = rest.find("Modem/") {
+        let tail = &rest[pos + "Modem/".len()..];
+        let digits: String = tail.chars().take_while(|ch| ch.is_ascii_digit()).collect();
+        if let Ok(index) = digits.parse::<u32>() {
+            if !found.contains(&index) {
+                found.push(index);
+            }
+        }
+        rest = if tail.is_empty() { "" } else { &tail[digits.len().min(tail.len())..] };
+    }
+    found
+}
+
+#[cfg(test)]
+pub(crate) fn parse_band_lists(text: &str) -> (Vec<String>, Vec<String>) {
+    let status = parse_band_status(text);
+    (status.supported, status.current)
+}
+
+pub(crate) fn parse_band_status(text: &str) -> BandStatus {
+    let map = parse_kv(text);
+    let state = map.get("modem.generic.state").map(String::as_str).unwrap_or("");
+    BandStatus {
+        supported: kv_bands(&map, "modem.generic.supported-bands"),
+        current: kv_bands(&map, "modem.generic.current-bands"),
+        ready: band_ready(state),
+    }
+}
+
+fn band_ready(state: &str) -> bool {
+    matches!(
+        state.trim(),
+        "disabled" | "enabling" | "enabled" | "searching" | "registered" | "connecting" | "connected" | "disconnecting"
+    )
+}
+
+fn band_failure(text: &str) -> String {
+    let low = text.to_ascii_lowercase();
+    if low.contains("no modem") {
+        "error.band.modem".into()
+    } else if low.contains("wrong state") || low.contains("failed state") {
+        "error.band.state".into()
+    } else {
+        trim_msg(text)
+    }
+}
+
+fn kv_bands(map: &std::collections::BTreeMap<String, String>, prefix: &str) -> Vec<String> {
+    let needle = format!("{prefix}.value[");
+    let mut indexed = Vec::new();
+    for (key, value) in map {
+        let Some(rest) = key.strip_prefix(&needle) else { continue };
+        let Some(index_text) = rest.strip_suffix(']') else { continue };
+        let Ok(index) = index_text.parse::<u32>() else { continue };
+        if let Some(id) = clean_band(value) {
+            indexed.push((index, id));
+        }
+    }
+    if !indexed.is_empty() {
+        indexed.sort_by_key(|(index, _)| *index);
+        return indexed.into_iter().map(|(_, id)| id).collect();
+    }
+    map.get(prefix).map(|value| split_bands(value)).unwrap_or_default()
+}
+
+fn split_bands(value: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for part in value.split(|ch| ch == ',' || ch == '|') {
+        if let Some(id) = clean_band(part) {
+            if !found.contains(&id) {
+                found.push(id);
+            }
+        }
+    }
+    found
+}
+
+fn clean_band(value: &str) -> Option<String> {
+    let id = value.trim();
+    if valid_band_id(id) { Some(id.to_string()) } else { None }
+}
+
+fn valid_band_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    let Some(first) = chars.next() else { return false };
+    if !first.is_ascii_alphanumeric() || id.len() > 32 {
+        return false;
+    }
+    chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '.' || ch == '+')
+}
+
+pub(crate) fn normalize_bands(supported: &[String], requested: &[String]) -> Result<Vec<String>, String> {
+    if requested.is_empty() {
+        return Err("error.band.none".into());
+    }
+    if requested.len() > 128 {
+        return Err("error.band.unknown".into());
+    }
+    let mut chosen = Vec::new();
+    for id in requested {
+        if !valid_band_id(id) || !supported.iter().any(|item| item == id) {
+            return Err("error.band.unknown".into());
+        }
+        if !chosen.iter().any(|item| item == id) {
+            chosen.push(id.clone());
+        }
+    }
+    Ok(chosen)
+}
+
 fn qmi_radio() -> Option<(Access, Vec<Neighbor>)> {
     #[cfg(target_os = "linux")]
     {
@@ -581,27 +767,23 @@ fn access_known(access: &Access) -> bool {
 fn build_access(rat: &str, band: &str, fields: &std::collections::BTreeMap<String, String>) -> Access {
     let get = |key: &str| fields.get(key).map(String::as_str).unwrap_or("");
     match rat {
-        "gsm" => Access {
-            rat: "gsm".into(),
-            band: shown(band),
-            items: vec![field_item("cell.band", band), field_item("cell.lac", get("lac")), field_item("cell.cid", get("cid")), field_item("cell.arfcn", get("earfcn")), field_item("cell.bsic", get("bsic")), field_item("cell.rxlev", get("rxlev"))],
-        },
-        "umts" => Access {
-            rat: "umts".into(),
-            band: shown(band),
-            items: vec![field_item("cell.band", band), field_item("cell.lac", get("lac")), field_item("cell.cid", get("cid")), field_item("cell.uarfcn", get("earfcn")), field_item("cell.psc", get("psc")), field_item("cell.rscp", get("rscp")), field_item("cell.ecio", get("ecio"))],
-        },
-        "cdma" => Access {
-            rat: "cdma".into(),
-            band: shown(band),
-            items: vec![field_item("cell.band", band), field_item("cell.sid", get("sid")), field_item("cell.nid", get("nid")), field_item("cell.bid", get("bid")), field_item("cell.rssi", get("rssi")), field_item("cell.ecio", get("ecio"))],
-        },
-        "nr" => Access {
-            rat: "nr".into(),
-            band: shown(band),
-            items: vec![field_item("cell.band", band), field_item("cell.pci", get("pci")), field_item("cell.earfcn", get("earfcn")), field_item("cell.rsrp", get("rsrp")), field_item("cell.rsrq", get("rsrq")), field_item("cell.sinr", get("sinr")), field_item("cell.rssi", get("rssi"))],
-        },
-        _ => lte_access(band, get("tac"), get("pci"), get("eci"), get("earfcn"), get("rsrp"), get("rsrq"), get("sinr"), get("rssi")),
+        "gsm" => {
+            let items = slots(&[("cell.band", band), ("cell.lac", get("lac")), ("cell.cid", get("cid")), ("cell.arfcn", get("earfcn")), ("cell.bsic", get("bsic")), ("cell.rxlev", get("rxlev"))]);
+            Access { rat: rat_if_known("gsm", &items), band: shown(band), items }
+        }
+        "umts" => {
+            let items = slots(&[("cell.band", band), ("cell.lac", get("lac")), ("cell.cid", get("cid")), ("cell.uarfcn", get("earfcn")), ("cell.psc", get("psc")), ("cell.rscp", get("rscp")), ("cell.ecio", get("ecio"))]);
+            Access { rat: rat_if_known("umts", &items), band: shown(band), items }
+        }
+        "cdma" => {
+            let items = slots(&[("cell.band", band), ("cell.sid", get("sid")), ("cell.nid", get("nid")), ("cell.bid", get("bid")), ("cell.ecio", get("ecio"))]);
+            Access { rat: rat_if_known("cdma", &items), band: shown(band), items }
+        }
+        "nr" => {
+            let items = slots(&[("cell.band", band), ("cell.pci", get("pci")), ("cell.earfcn", get("earfcn")), ("cell.rsrp", get("rsrp")), ("cell.rsrq", get("rsrq")), ("cell.sinr", get("sinr"))]);
+            Access { rat: rat_if_known("nr", &items), band: shown(band), items }
+        }
+        _ => lte_access(band, get("tac"), get("pci"), get("eci"), get("earfcn"), get("rsrp"), get("rsrq"), get("sinr")),
     }
 }
 
@@ -787,5 +969,42 @@ LTE:
         assert_eq!(neighbors[0].power, "-96.0 dBm");
         assert_eq!(lte_band(40936), Some(41));
         assert_eq!(lte_band(100), Some(1));
+    }
+
+    #[test]
+    fn no_network_does_not_invent_lte() {
+        let (access, neighbors) = parse_qmi_radio("error: couldn't get cell location info: QMI protocol error (13): 'NoNetworkFound'\n");
+        assert!(access.rat.is_empty());
+        let keys: Vec<_> = access.items.iter().map(|item| item.key.as_str()).collect();
+        assert_eq!(keys, ["cell.band", "cell.tac", "cell.pci", "cell.eci", "cell.earfcn", "cell.rsrp", "cell.rsrq", "cell.sinr"]);
+        assert!(access.items.iter().all(|item| item.value == "-"));
+        assert!(neighbors.is_empty());
+    }
+
+    #[test]
+    fn reads_modem_index_and_band_lists() {
+        let listed = parse_modem_indexes("    /org/freedesktop/ModemManager1/Modem/7 [Generic] QUALCOMM\n");
+        assert_eq!(listed, vec![7]);
+        assert!(parse_modem_indexes("No modems were found").is_empty());
+        let text = "\
+modem.generic.supported-bands.length : 4
+modem.generic.supported-bands.value[1] : eutran-1
+modem.generic.supported-bands.value[2] : eutran-3
+modem.generic.supported-bands.value[4] : egsm
+modem.generic.supported-bands.value[3] : eutran-8
+modem.generic.current-bands : eutran-3, eutran-8, bad band
+";
+        let (supported, current) = parse_band_lists(text);
+        assert_eq!(supported, vec!["eutran-1", "eutran-3", "eutran-8", "egsm"]);
+        assert_eq!(current, vec!["eutran-3", "eutran-8"]);
+        assert_eq!(normalize_bands(&supported, &["eutran-8".into(), "eutran-8".into(), "eutran-1".into()]).unwrap(), vec!["eutran-8", "eutran-1"]);
+        assert_eq!(normalize_bands(&supported, &[]).unwrap_err(), "error.band.none");
+        assert_eq!(normalize_bands(&supported, &["eutran-2".into()]).unwrap_err(), "error.band.unknown");
+        assert_eq!(normalize_bands(&supported, &["eutran-1|eutran-3".into()]).unwrap_err(), "error.band.unknown");
+        let failed = parse_band_status("modem.generic.state : failed\nmodem.generic.supported-bands.value[1] : eutran-1\n");
+        assert!(!failed.ready);
+        assert_eq!(failed.supported, vec!["eutran-1"]);
+        let registered = parse_band_status("modem.generic.state : registered\nmodem.generic.supported-bands.value[1] : eutran-3\n");
+        assert!(registered.ready);
     }
 }
