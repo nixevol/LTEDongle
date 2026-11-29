@@ -1521,7 +1521,9 @@ fn adb_popup(
             let device = device.clone();
             let adb_refresh = Arc::clone(adb_refresh);
             thread::spawn(move || {
-                let _ = adb::mark(&device, &chip, &model);
+                if adb::mark(&device, &chip, &model).is_ok() {
+                    let _ = adb::reboot(&device);
+                }
                 adb_refresh.store(true, Ordering::SeqCst);
             });
         }
