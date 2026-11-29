@@ -16,6 +16,12 @@
       "target": "_self"
     },
     {
+      "title": "nav.wifi",
+      "icon": "fa fa-wifi",
+      "href": "/Home/Wifi",
+      "target": "_self"
+    },
+    {
       "title": "nav.imei",
       "icon": "fa fa-barcode",
       "href": "/Home/Imei",

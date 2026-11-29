@@ -1,6 +1,7 @@
 {
   "nav": {
     "home": "首頁",
+    "wifi": "WiFi",
     "imei": "IMEI 工具",
     "sms": "簡訊",
     "inbox": "收件匣",
@@ -171,6 +172,35 @@
       "band": "頻段",
       "signal": "訊號",
       "quality": "品質"
+    }
+  },
+  "wifi": {
+    "title": "WiFi",
+    "enable": "開啟",
+    "ssid": "名稱",
+    "security": "加密",
+    "wpa2": "WPA2",
+    "open": "開放",
+    "password": "密碼",
+    "channel": "頻道",
+    "auto": "自動",
+    "hidden": "隱藏",
+    "save": "儲存",
+    "saved": "已儲存",
+    "clients": "連線使用者",
+    "blacklist": "黑名單",
+    "block": "封鎖",
+    "unblock": "移出",
+    "kick": "踢除",
+    "applyLimit": "限速",
+    "none": "暫無",
+    "col": {
+      "mac": "MAC",
+      "name": "名稱",
+      "signal": "訊號",
+      "down": "下行 KB/s",
+      "up": "上行 KB/s",
+      "action": "操作"
     }
   },
   "imei": {
@@ -407,6 +437,19 @@
       "unknown": "頻段不在這臺數據機的支援清單裡",
       "device": "鎖頻只能在裝置上設定",
       "state": "數據機還沒就緒，暫時不能鎖頻"
+    },
+    "wifi": {
+      "device": "沒有可用的 WiFi 網卡",
+      "ssid": "名稱需為 1 到 32 個字元",
+      "security": "加密方式無效",
+      "password": "WPA2 密碼需為 8 到 63 個字元",
+      "channel": "頻道需為自動或 1 到 13",
+      "mac": "MAC 位址無效",
+      "rate": "限速超出範圍",
+      "action": "不支援這個操作",
+      "kick": "暫時踢不掉這個使用者",
+      "start": "無法執行網路命令：{detail}",
+      "fail": "WiFi 操作失敗"
     }
   }
 }

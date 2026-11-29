@@ -109,17 +109,6 @@ impl Store {
         self.settings.username == username && self.settings.password_hash == hash_password(password)
     }
 
-    pub fn change_password(&mut self, old: &str, new_password: &str) -> Result<(), String> {
-        if !self.check_password(&self.settings.username, old) {
-            return Err("error.password.old".into());
-        }
-        if new_password.is_empty() {
-            return Err("error.password.empty".into());
-        }
-        self.settings.password_hash = hash_password(new_password);
-        self.save_settings()
-    }
-
     pub fn set_password(&mut self, password: &str) -> Result<(), String> {
         if password.is_empty() {
             return Err("error.password.empty".into());
@@ -225,7 +214,7 @@ mod tests {
         let mut store = Store::open(root.clone()).unwrap();
         assert!(store.check_password("admin", "admin"));
         assert!(!store.check_password("admin", "nope"));
-        store.change_password("admin", "abcd").unwrap();
+        store.set_password("abcd").unwrap();
         assert!(store.check_password("admin", "abcd"));
         assert!(store.remember(SavedSms { sid: "1".into(), tel: "1".into(), text: "a".into() }).unwrap());
         assert!(!store.remember(SavedSms { sid: "1".into(), tel: "1".into(), text: "b".into() }).unwrap());

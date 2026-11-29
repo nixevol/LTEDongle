@@ -102,6 +102,25 @@ pub struct Radio {
 }
 
 pub fn radio(modem: u32) -> Radio {
+    use std::time::{Duration, Instant};
+    struct Slot {
+        at: Instant,
+        modem: u32,
+        value: Radio,
+    }
+    static CACHE: std::sync::Mutex<Option<Slot>> = std::sync::Mutex::new(None);
+    let mut slot = CACHE.lock().unwrap_or_else(|err| err.into_inner());
+    if let Some(cache) = slot.as_ref() {
+        if cache.modem == modem && cache.at.elapsed() < Duration::from_secs(10) {
+            return cache.value.clone();
+        }
+    }
+    let value = radio_now(modem);
+    *slot = Some(Slot { at: Instant::now(), modem, value: value.clone() });
+    value
+}
+
+fn radio_now(modem: u32) -> Radio {
     let mut found = Radio::default();
     if let Ok(info) = run(&["-m".into(), modem.to_string(), "-K".into()]) {
         let map = parse_kv(&info);
@@ -277,14 +296,6 @@ fn neighbor_from_fields(rat: &str, fields: &[(String, String)]) -> Neighbor {
         band: shown(&band),
         power: shown(&pick(&["rsrp", "rscp", "rxlev", "rssi"])),
         quality: shown(&pick(&["rsrq", "ecio", "snr"])),
-    }
-}
-
-pub fn bucket(state: &str) -> &'static str {
-    match state {
-        "received" => "received",
-        "sent" | "sending" => "sent",
-        _ => "draft",
     }
 }
 
@@ -908,8 +919,9 @@ mod tests {
         assert_eq!(sms.tel, "+8613800138000");
         assert_eq!(sms.text, "你好");
         assert_eq!(sms.state, "received");
-        assert_eq!(bucket("unknown"), "draft");
-        assert_eq!(bucket("sending"), "sent");
+        assert_eq!(category("unknown"), Some("draft"));
+        assert_eq!(category("sent"), Some("sent"));
+        assert_eq!(category("sending"), None);
         let modem = parse_modem("  Status   |             state: \u{1b}[31mfailed\u{1b}[0m\n           |     failed reason: \u{1b}[31msim-missing\u{1b}[0m\n");
         assert_eq!(modem.state, "failed");
         assert_eq!(modem.reason, "sim-missing");

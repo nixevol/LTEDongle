@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title data-i18n="wifi.title">WiFi</title>
+    <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
+    <link rel="stylesheet" href="/layuimini/css/public.css" media="all">
+    <script src="/i18n/i18n.js"></script>
+    <style>
+        .wifi-page { padding: 8px 4px 18px; display: flex; flex-direction: column; gap: 12px; }
+        .wifi-card { background: #fff; border: 1px solid #c0c6d0; border-radius: 4px; padding: 12px 14px 14px; box-shadow: 0 1px 4px rgba(15,35,70,.06); }
+        .wifi-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
+        .wifi-head h3 { margin: 0; font-size: 15px; color: #303133; }
+        .wifi-head label { display: inline-flex; align-items: center; gap: 8px; color: #606266; cursor: pointer; }
+        .wifi-fields { display: grid; grid-template-columns: max-content minmax(180px, 280px); column-gap: 12px; row-gap: 10px; align-items: center; margin-top: 12px; max-width: 420px; }
+        .wifi-fields > label { color: #606266; white-space: nowrap; }
+        .wifi-fields input[type="text"], .wifi-fields input[type="password"], .wifi-fields input[type="number"], .wifi-fields select { height: 34px; width: 100%; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; box-sizing: border-box; }
+        .wifi-check { display: inline-flex; align-items: center; width: 16px; height: 16px; }
+        .wifi-check input { width: 16px; height: 16px; margin: 0; accent-color: #2f7bff; }
+        .wifi-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; max-width: 420px; }
+        .wifi-error { max-width: 420px; color: #c45656; min-height: 18px; margin: 8px 0 0; }
+        .wifi-scroll { overflow-x: auto; }
+        table.wifi-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        table.wifi-table th, table.wifi-table td { text-align: left; padding: 8px; border-bottom: 1px solid #f0f2f5; font-size: 13px; white-space: nowrap; }
+        table.wifi-table th { color: #909399; font-weight: 600; background: #fafbfd; }
+        table.wifi-table input[type="number"] { width: 72px; height: 30px; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 6px; }
+        .wifi-ops { display: flex; gap: 6px; }
+        .wifi-empty { color: #909399; padding: 8px 0 0; }
+        @media (max-width: 720px) {
+            .wifi-fields { grid-template-columns: max-content minmax(0, 1fr); }
+        }
+    </style>
+</head>
+<body>
+<div class="layuimini-container wifi-page">
+    <section class="wifi-card">
+        <div class="wifi-head">
+            <h3 data-i18n="wifi.title">WiFi</h3>
+            <label for="enabled"><span data-i18n="wifi.enable">Enabled</span><span class="wifi-check"><input id="enabled" type="checkbox"></span></label>
+        </div>
+        <div class="wifi-fields">
+            <label for="ssid" data-i18n="wifi.ssid">Name</label>
+            <input id="ssid" type="text" maxlength="32">
+            <label for="security" data-i18n="wifi.security">Encryption</label>
+            <select id="security">
+                <option value="wpa2" data-i18n="wifi.wpa2">WPA2</option>
+                <option value="open" data-i18n="wifi.open">Open</option>
+            </select>
+            <label for="password" data-i18n="wifi.password">Password</label>
+            <input id="password" type="password" maxlength="63" autocomplete="off">
+            <label for="channel" data-i18n="wifi.channel">Channel</label>
+            <select id="channel"></select>
+            <label for="hidden" data-i18n="wifi.hidden">Hidden</label>
+            <span class="wifi-check"><input id="hidden" type="checkbox"></span>
+        </div>
+        <p class="wifi-error" id="ap-error"></p>
+        <div class="wifi-foot">
+            <button class="layui-btn layui-btn-sm" id="btn-save" type="button" data-i18n="wifi.save">Save</button>
+        </div>
+    </section>
+    <section class="wifi-card">
+        <h3 data-i18n="wifi.clients">Clients</h3>
+        <div class="wifi-scroll"><table class="wifi-table" id="clients"></table></div>
+    </section>
+    <section class="wifi-card">
+        <h3 data-i18n="wifi.blacklist">Blacklist</h3>
+        <div class="wifi-scroll"><table class="wifi-table" id="blacklist"></table></div>
+    </section>
+</div>
+<script src="/layuimini/lib/layui-v2.5.5/layui.js"></script>
+<script>
+    function toast(message, ok) {
+        var api = (window.parent && window.parent.layer) || window.layer;
+        if (api && api.msg) api.msg(message, { icon: ok ? 1 : 2, time: ok ? 2000 : 3000, shade: 0, shadeClose: true });
+    }
+    function explain(data) {
+        if (!data || !data.error) return "";
+        return I18n.text(data.error);
+    }
+    function esc(text) {
+        return String(text == null ? "" : text).replace(/[&<>"']/g, function (ch) {
+            return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch];
+        });
+    }
+    function fillChannels() {
+        var select = document.getElementById("channel");
+        if (select.options.length) return;
+        var first = document.createElement("option");
+        first.value = "0";
+        first.textContent = I18n.t("wifi.auto");
+        select.appendChild(first);
+        for (var i = 1; i <= 13; i++) {
+            var option = document.createElement("option");
+            option.value = String(i);
+            option.textContent = String(i);
+            select.appendChild(option);
+        }
+    }
+    function paint(data) {
+        if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#clients")) return;
+        document.getElementById("enabled").checked = !!data.enabled;
+        document.getElementById("ssid").value = data.ssid || "";
+        document.getElementById("security").value = data.security || "wpa2";
+        document.getElementById("password").value = data.password || "";
+        document.getElementById("channel").value = String(data.channel || 0);
+        document.getElementById("hidden").checked = !!data.hidden;
+        syncPassword();
+        var clients = data.clients || [];
+        var rows = clients.map(function (item) {
+            var block = item.blocked
+                ? "<button type='button' class='layui-btn layui-btn-primary layui-btn-xs' data-act='unblock' data-mac='" + esc(item.mac) + "'>" + esc(I18n.t("wifi.unblock")) + "</button>"
+                : "<button type='button' class='layui-btn layui-btn-primary layui-btn-xs' data-act='block' data-mac='" + esc(item.mac) + "'>" + esc(I18n.t("wifi.block")) + "</button>";
+            return "<tr><td>" + esc(item.mac) + "</td><td>" + esc(item.ip || "-") + "</td><td>" + esc(item.name || "-") + "</td><td>" + esc(item.signal || "-") + "</td><td><input type='number' min='0' max='100000' value='" + (item.down || 0) + "' data-down='" + esc(item.mac) + "'></td><td><input type='number' min='0' max='100000' value='" + (item.up || 0) + "' data-up='" + esc(item.mac) + "'></td><td><div class='wifi-ops'><button type='button' class='layui-btn layui-btn-xs' data-act='limit' data-mac='" + esc(item.mac) + "'>" + esc(I18n.t("wifi.applyLimit")) + "</button>" + block + "<button type='button' class='layui-btn layui-btn-primary layui-btn-xs' data-act='kick' data-mac='" + esc(item.mac) + "'>" + esc(I18n.t("wifi.kick")) + "</button></div></td></tr>";
+        }).join("");
+        var head = [I18n.t("wifi.col.mac"), "IP", I18n.t("wifi.col.name"), I18n.t("wifi.col.signal"), I18n.t("wifi.col.down"), I18n.t("wifi.col.up"), I18n.t("wifi.col.action")];
+        document.getElementById("clients").innerHTML = "<thead><tr>" + head.map(function (cell) { return "<th>" + esc(cell) + "</th>"; }).join("") + "</tr></thead><tbody>" + (rows || "<tr><td class='wifi-empty' colspan='7'>" + esc(I18n.t("wifi.none")) + "</td></tr>") + "</tbody>";
+        var banned = data.blacklist || [];
+        var banRows = banned.map(function (mac) {
+            return "<tr><td>" + esc(mac) + "</td><td><button type='button' class='layui-btn layui-btn-primary layui-btn-xs' data-act='unblock' data-mac='" + esc(mac) + "'>" + esc(I18n.t("wifi.unblock")) + "</button></td></tr>";
+        }).join("");
+        document.getElementById("blacklist").innerHTML = "<thead><tr><th>MAC</th><th>" + esc(I18n.t("wifi.col.action")) + "</th></tr></thead><tbody>" + (banRows || "<tr><td class='wifi-empty' colspan='2'>" + esc(I18n.t("wifi.none")) + "</td></tr>") + "</tbody>";
+    }
+    function syncPassword() {
+        document.getElementById("password").disabled = document.getElementById("security").value === "open";
+    }
+    async function load() {
+        var response = await fetch("/Home/Wifi/Status", { credentials: "same-origin" });
+        var data = await response.json();
+        if (data.error === "error.session") { window.top.location.href = "/login"; return; }
+        if (data.error) { document.getElementById("ap-error").textContent = explain(data); return; }
+        document.getElementById("ap-error").textContent = "";
+        paint(data);
+    }
+    async function post(url, body) {
+        var response = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        var data = await response.json();
+        if (data.error === "error.session") { window.top.location.href = "/login"; return; }
+        if (data.error) toast(explain(data), false);
+        else toast(I18n.t("wifi.saved"), true);
+        await load();
+    }
+    document.getElementById("security").onchange = syncPassword;
+    document.getElementById("btn-save").onclick = function () {
+        post("/Home/Wifi/Save", {
+            enabled: document.getElementById("enabled").checked,
+            ssid: document.getElementById("ssid").value.trim(),
+            password: document.getElementById("password").value,
+            security: document.getElementById("security").value,
+            channel: Number(document.getElementById("channel").value) || 0,
+            hidden: document.getElementById("hidden").checked
+        });
+    };
+    document.querySelector(".wifi-page").addEventListener("click", function (event) {
+        var button = event.target.closest && event.target.closest("[data-act]");
+        if (!button) return;
+        var mac = button.getAttribute("data-mac");
+        var action = button.getAttribute("data-act");
+        var down = 0;
+        var up = 0;
+        if (action === "limit") {
+            var downInput = document.querySelector("[data-down='" + mac + "']");
+            var upInput = document.querySelector("[data-up='" + mac + "']");
+            down = Number(downInput && downInput.value) || 0;
+            up = Number(upInput && upInput.value) || 0;
+        }
+        post("/Home/Wifi/Client", { mac: mac, action: action, down: down, up: up });
+    });
+    fillChannels();
+    syncPassword();
+    load();
+    setInterval(load, 5000);
+</script>
+</body>
+</html>

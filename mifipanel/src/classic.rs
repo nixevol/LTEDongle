@@ -20,6 +20,10 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/Home/Welcome", get(welcome))
         .route("/Home/Metrics", get(metrics))
         .route("/Home/Bands", get(bands_get).post(bands_set))
+        .route("/Home/Wifi", get(wifi_page))
+        .route("/Home/Wifi/Status", get(wifi_status))
+        .route("/Home/Wifi/Save", post(wifi_save))
+        .route("/Home/Wifi/Client", post(wifi_client))
         .route("/Home/KillProcess", post(kill_process))
         .route("/Home/Imei", get(imei_page))
         .route("/Home/Imei/Status", get(imei_status))
@@ -180,6 +184,49 @@ async fn bands_set(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::J
     match block_modem(Arc::clone(&app), move |_| mmcli::apply_bands(&bands)).await {
         Ok(()) => axum::Json(serde_json::json!({"ok": true})).into_response(),
         Err(err) => axum::Json(serde_json::json!({"error": err})).into_response(),
+    }
+}
+
+async fn wifi_page(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if require(&app, &headers).is_err() {
+        return expired();
+    }
+    render(pages::WIFI, &[], &[])
+}
+
+async fn wifi_status(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    let root = app.data.clone();
+    match tokio::task::spawn_blocking(move || crate::wifi::status(&root)).await {
+        Ok(Ok(status)) => axum::Json(status).into_response(),
+        Ok(Err(err)) => axum::Json(serde_json::json!({"error": err})).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err.to_string()})).into_response(),
+    }
+}
+
+async fn wifi_save(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::Json(body): axum::Json<crate::wifi::ApForm>) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    let root = app.data.clone();
+    match tokio::task::spawn_blocking(move || crate::wifi::save(&root, &body)).await {
+        Ok(Ok(())) => axum::Json(serde_json::json!({"ok": true})).into_response(),
+        Ok(Err(err)) => axum::Json(serde_json::json!({"error": err})).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err.to_string()})).into_response(),
+    }
+}
+
+async fn wifi_client(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::Json(body): axum::Json<crate::wifi::ClientAction>) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    let root = app.data.clone();
+    match tokio::task::spawn_blocking(move || crate::wifi::act(&root, &body)).await {
+        Ok(Ok(())) => axum::Json(serde_json::json!({"ok": true})).into_response(),
+        Ok(Err(err)) => axum::Json(serde_json::json!({"error": err})).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err.to_string()})).into_response(),
     }
 }
 

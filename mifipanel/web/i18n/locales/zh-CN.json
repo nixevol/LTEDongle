@@ -1,6 +1,7 @@
 {
   "nav": {
     "home": "首页",
+    "wifi": "WiFi",
     "imei": "IMEI 工具",
     "sms": "短信",
     "inbox": "收信箱",
@@ -171,6 +172,35 @@
       "band": "频段",
       "signal": "信号",
       "quality": "质量"
+    }
+  },
+  "wifi": {
+    "title": "WiFi",
+    "enable": "开启",
+    "ssid": "名称",
+    "security": "加密",
+    "wpa2": "WPA2",
+    "open": "开放",
+    "password": "密码",
+    "channel": "信道",
+    "auto": "自动",
+    "hidden": "隐藏",
+    "save": "保存",
+    "saved": "已保存",
+    "clients": "接入用户",
+    "blacklist": "黑名单",
+    "block": "拉黑",
+    "unblock": "移出",
+    "kick": "踢出",
+    "applyLimit": "限速",
+    "none": "暂无",
+    "col": {
+      "mac": "MAC",
+      "name": "名称",
+      "signal": "信号",
+      "down": "下行 KB/s",
+      "up": "上行 KB/s",
+      "action": "操作"
     }
   },
   "imei": {
@@ -407,6 +437,19 @@
       "unknown": "频段不在这只猫的支持列表里",
       "device": "锁频只能在设备上设置",
       "state": "调制解调器还没就绪，暂时不能锁频"
+    },
+    "wifi": {
+      "device": "没有可用的 WiFi 网卡",
+      "ssid": "名称需为 1 到 32 个字符",
+      "security": "加密方式无效",
+      "password": "WPA2 密码需为 8 到 63 个字符",
+      "channel": "信道需为自动或 1 到 13",
+      "mac": "MAC 地址无效",
+      "rate": "限速超出范围",
+      "action": "不支持这个操作",
+      "kick": "暂时踢不掉这个用户",
+      "start": "无法运行网络命令：{detail}",
+      "fail": "WiFi 操作失败"
     }
   }
 }

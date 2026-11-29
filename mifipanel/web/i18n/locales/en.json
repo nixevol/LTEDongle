@@ -1,6 +1,7 @@
 {
   "nav": {
     "home": "Home",
+    "wifi": "WiFi",
     "imei": "IMEI Tool",
     "sms": "Messages",
     "inbox": "Inbox",
@@ -171,6 +172,35 @@
       "band": "Band",
       "signal": "Signal",
       "quality": "Quality"
+    }
+  },
+  "wifi": {
+    "title": "WiFi",
+    "enable": "On",
+    "ssid": "Name",
+    "security": "Encryption",
+    "wpa2": "WPA2",
+    "open": "Open",
+    "password": "Password",
+    "channel": "Channel",
+    "auto": "Auto",
+    "hidden": "Hidden",
+    "save": "Save",
+    "saved": "Saved",
+    "clients": "Clients",
+    "blacklist": "Blacklist",
+    "block": "Block",
+    "unblock": "Remove",
+    "kick": "Kick",
+    "applyLimit": "Limit",
+    "none": "None",
+    "col": {
+      "mac": "MAC",
+      "name": "Name",
+      "signal": "Signal",
+      "down": "Down KB/s",
+      "up": "Up KB/s",
+      "action": "Action"
     }
   },
   "imei": {
@@ -407,6 +437,19 @@
       "unknown": "That band is not supported by this modem",
       "device": "Band lock is only available on the device",
       "state": "The modem is not ready for band lock"
+    },
+    "wifi": {
+      "device": "No WiFi interface is available",
+      "ssid": "The name must be 1 to 32 characters",
+      "security": "Unknown encryption",
+      "password": "A WPA2 password must be 8 to 63 characters",
+      "channel": "Channel must be Auto or 1 to 13",
+      "mac": "Invalid MAC address",
+      "rate": "The speed limit is out of range",
+      "action": "Unsupported action",
+      "kick": "Could not disconnect this client",
+      "start": "Could not run the network command: {detail}",
+      "fail": "WiFi command failed"
     }
   }
 }

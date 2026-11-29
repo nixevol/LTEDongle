@@ -15,6 +15,7 @@ pub const TELEGRAM: &str = include_str!("telegram.html");
 pub const DINGTALK: &str = include_str!("dingtalk.html");
 pub const PASSWORD: &str = include_str!("password.html");
 pub const IMEI: &str = include_str!("imei.html");
+pub const WIFI: &str = include_str!("wifi.html");
 
 pub fn render(template: &str, text: &[(&str, &str)], raw: &[(&str, &str)]) -> String {
     let mut out = template.to_string();

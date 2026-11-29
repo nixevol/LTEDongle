@@ -7,6 +7,7 @@ mod metrics;
 mod mmcli;
 mod pages;
 mod store;
+mod wifi;
 
 use http::AppState;
 use std::net::SocketAddr;
@@ -40,6 +41,8 @@ async fn server() -> Result<(), String> {
     let original_root = data.clone();
     tokio::task::spawn_blocking(move || imei::capture_original(&original_root)).await.ok();
     let retry_root = data.clone();
+    let wifi_root = data.clone();
+    tokio::task::spawn_blocking(move || wifi::restore(&wifi_root));
     tokio::spawn(imei::supervise(data));
     let publisher = Arc::clone(&app);
     tokio::spawn(async move { publish_metrics(publisher).await });
