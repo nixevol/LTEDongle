@@ -1,0 +1,17 @@
+[Unit]
+Description=Restore the saved IMEI before ModemManager starts
+After=rmtfs.service
+Wants=rmtfs.service
+Before=ModemManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/mifipanel imeitool boot
+Environment=MIFIPANEL_DATA=/var/lib/mifipanel
+Environment=IMEITOOL_CONF=/etc/imei.conf
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+TimeoutStartSec=90
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

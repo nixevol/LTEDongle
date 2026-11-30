@@ -146,7 +146,9 @@ pub fn cli() -> i32 {
             }
             }
         },
+        "boot" => boot(),
         "save" => {
+            crate::cellular::load_airplane(&tool_root());
             let imei = if let Some(value) = args.get(1) {
                 value.trim().to_string()
             } else {
@@ -169,7 +171,7 @@ pub fn cli() -> i32 {
             }
         }
         _ => {
-            eprintln!("imeitool - read or write the baseband IMEI\n\nusage:\n  imeitool read\n  imeitool save <15-digit IMEI>");
+            eprintln!("imeitool - read or write the baseband IMEI\n\nusage:\n  imeitool read\n  imeitool save <15-digit IMEI>\n  imeitool boot    (restore the IMEI from the config file before ModemManager starts)");
             2
         }
     }
@@ -234,7 +236,55 @@ pub(crate) fn restart_modemmanager() {
         let _ = std::process::Command::new(script).arg("restart").status();
         return;
     }
-    let _ = std::process::Command::new("systemctl").args(["restart", "ModemManager"]).status();
+    // 开机服务排在 ModemManager 之前，这时去重启它会互相等到超时。没在跑就不用重启，它随后自己起来。
+    let running = std::process::Command::new("systemctl").args(["is-active", "--quiet", "ModemManager"]).status().is_ok_and(|status| status.success());
+    if running {
+        let _ = std::process::Command::new("systemctl").args(["restart", "ModemManager"]).status();
+    }
+}
+
+/// 号码只写进了基带内存。基带不断开重连的话一直挂在原来的附着上，网络看到的还是旧号码，
+/// 重启 ModemManager 也不会断开。所以先关开一次射频让它用新号码重新附着，再让 ModemManager 重新读号码。
+#[cfg(target_os = "linux")]
+pub(crate) fn reregister() {
+    crate::cellular::cycle_radio();
+    restart_modemmanager();
+}
+
+/// 开机服务 imei-manager.service 调用：在 ModemManager 起来之前按 /etc/imei.conf 写回号码。
+/// 没有要写回的号码也读一次，让 DIAG 端点趁 ModemManager 还没探测时建好：面板之后读号码复用它，
+/// 不会在开机半路新建端点，让 ModemManager 把整只猫重新探测、把刚拨上的数据连接拆掉。
+fn boot() -> i32 {
+    let root = tool_root();
+    crate::cellular::load_airplane(&root);
+    let target = fs::read_to_string(conf_path()).unwrap_or_default().trim().to_string();
+    let wanted = validate(&target).is_ok();
+    #[cfg(target_os = "linux")]
+    let diag = fs::read_dir("/dev").map(|dir| dir.flatten().any(|entry| entry.file_name().to_string_lossy().starts_with("rpmsg_ctrl"))).unwrap_or(false);
+    #[cfg(not(target_os = "linux"))]
+    let diag = false;
+    if !wanted && !diag {
+        return 0;
+    }
+    let start = std::time::Instant::now();
+    let mut last = String::new();
+    while start.elapsed() < Duration::from_secs(40) {
+        prepare(&root);
+        match crate::imei_adapt::read_direct() {
+            Ok(current) if !wanted || current == target => return 0,
+            Ok(_) => match save(&target) {
+                Ok(()) => {
+                    println!("IMEI restored from {}", conf_path().display());
+                    return 0;
+                }
+                Err(err) => last = err,
+            },
+            Err(err) => last = err,
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    eprintln!("could not read or write the IMEI within 40 s after boot: {last}");
+    0
 }
 
 pub fn schedule_reboot() {
@@ -724,6 +774,15 @@ pub async fn supervise(root: PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn boot_unit_runs_before_modemmanager_with_unix_line_endings() {
+        let unit = include_str!("../imei-manager.service");
+        assert!(!unit.contains('\r'));
+        assert!(unit.contains("\nBefore=ModemManager.service\n"));
+        assert!(unit.contains("\nExecStart=/usr/local/bin/mifipanel imeitool boot\n"));
+        assert!(unit.contains("\nEnvironment=IMEITOOL_CONF=/etc/imei.conf\n"));
+    }
 
     #[test]
     fn unlock_needs_the_modem_to_say_yes() {

@@ -75,6 +75,29 @@ pub fn ensure_boot() {
         if !enabled && Command::new("systemctl").args(["enable", "mifipanel.service"]).status().is_ok() {
             eprintln!("已设置 MiFiPanel 开机启动");
         }
+        ensure_imei_unit();
+    }
+}
+
+/// 基带 IMEI 只存在内存里，每次开机都要在 ModemManager 之前写回，否则网络注册用的是出厂号码。
+/// 放在 /etc 下，同名时盖过早期手工装在 /lib 下的那一份，开机只有一个服务去写。
+#[cfg(target_os = "linux")]
+fn ensure_imei_unit() {
+    const UNIT: &str = include_str!("../imei-manager.service");
+    const PATH: &str = "/etc/systemd/system/imei-manager.service";
+    if !Path::new("/run/systemd/system").is_dir() {
+        return;
+    }
+    if fs::read_to_string(PATH).ok().as_deref() != Some(UNIT) {
+        if crate::store::write_atomic(Path::new(PATH), UNIT.as_bytes()).is_err() {
+            eprintln!("没能写入 IMEI 开机服务");
+            return;
+        }
+        let _ = Command::new("systemctl").arg("daemon-reload").status();
+    }
+    let enabled = Command::new("systemctl").args(["is-enabled", "--quiet", "imei-manager.service"]).status().is_ok_and(|status| status.success());
+    if !enabled && Command::new("systemctl").args(["enable", "imei-manager.service"]).status().is_ok_and(|status| status.success()) {
+        eprintln!("已设置开机写回 IMEI");
     }
 }
 

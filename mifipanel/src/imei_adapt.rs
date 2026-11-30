@@ -189,6 +189,22 @@ pub fn read_current() -> Result<String, String> {
     }
 }
 
+/// 只用识别出的方案读，不退回 QMI。开机服务靠它确认 DIAG 端点已经建好。
+pub fn read_direct() -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let active = ACTIVE.lock().unwrap_or_else(|err| err.into_inner()).clone();
+        if active.level == Level::None {
+            return Err("error.imei.noread".into());
+        }
+        read_active(&active, COMMIT)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Err("error.imei.device".into())
+    }
+}
+
 pub fn commit(imei: &str) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
@@ -201,7 +217,7 @@ pub fn commit(imei: &str) -> Result<(), String> {
         if current != imei || force {
             write_active(&active, imei, COMMIT)?;
             if active.level == Level::Nv {
-                crate::imei::restart_modemmanager();
+                crate::imei::reregister();
             }
         }
         crate::imei::store_conf(imei)?;
