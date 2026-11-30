@@ -1,6 +1,6 @@
 [package]
 name = "mifipanel"
-version = "0.9.0"
+version = "1.0.0"
 edition = "2021"
 description = "随身 WiFi、CPE 和手机上的短信与设备管理面板"
 

@@ -270,6 +270,7 @@ install -d -m 755 /mnt/r/usr/local/sbin /mnt/r/etc/systemd/system/openstick-gc-s
 install -m 755 "$usb_src" /mnt/r/usr/local/sbin/mifipanel-usb.sh
 install -m 644 "$usb_dir/windows-rndis.conf" /mnt/r/etc/systemd/system/openstick-gc-startup.service.d/windows-rndis.conf
 install -m 600 "$usb_dir/usb-failsafe.nmconnection" /mnt/r/etc/NetworkManager/system-connections/usb-failsafe.nmconnection
+install -m 600 "$usb_dir/cellular.nmconnection" /mnt/r/etc/NetworkManager/system-connections/cellular.nmconnection
 ln -sfn /dev/null /mnt/r/etc/systemd/system/openstick-sim-changer.service
 rm -f /mnt/r/etc/systemd/system/default.target.wants/openstick-sim-changer.service \
   /mnt/r/etc/systemd/system/multi-user.target.wants/openstick-sim-changer.service \

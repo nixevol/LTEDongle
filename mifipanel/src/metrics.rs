@@ -71,6 +71,10 @@ pub struct Metrics {
     pub sim_modes: bool,
     /// 飞行模式开关显示保存的期望，不跟着基带滞后的瞬时状态来回跳。
     pub sim_airplane: bool,
+    /// 数据开关是用户期望。state 为 activated / activating / disconnected / unavailable。
+    pub wan_enabled: bool,
+    pub wan_state: String,
+    pub wan_ip: String,
 }
 
 #[derive(Clone, Serialize)]
@@ -240,6 +244,7 @@ fn linux_sample() -> Result<Metrics, String> {
     let system = read_uname();
     let times = read_times();
     let radio = crate::mmcli::radio(modem_index());
+    let wan = crate::cellular::wan_view();
     Ok(Metrics {
         load1,
         load_percent,
@@ -307,6 +312,9 @@ fn linux_sample() -> Result<Metrics, String> {
         sim_present: radio.link.sim,
         sim_modes: radio.link.modes,
         sim_airplane: crate::cellular::airplane_desired(),
+        wan_enabled: wan.enabled,
+        wan_state: wan.state,
+        wan_ip: wan.ip,
     })
 }
 

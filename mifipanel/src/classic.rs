@@ -245,9 +245,24 @@ async fn apn_set(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::Jso
     if http::current_user(&app, &headers).is_none() {
         return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
     }
-    match block_modem(Arc::clone(&app), move |_| crate::radio_adapt::apn_set(&body.apn, &body.ip, &body.user, &body.password, &body.auth)).await {
-        Ok(()) => axum::Json(serde_json::json!({"ok": true})).into_response(),
-        Err(err) => axum::Json(serde_json::json!({"error": err})).into_response(),
+    let wan = (body.apn.clone(), body.ip.clone(), body.user.clone(), body.password.clone());
+    let changed = block_modem(Arc::clone(&app), move |_| {
+        let before = crate::radio_adapt::apn_get().ok();
+        crate::radio_adapt::apn_set(&body.apn, &body.ip, &body.user, &body.password, &body.auth)?;
+        // 基带读不出密码，填了密码就当作改过。
+        Ok(before.map_or(true, |old| {
+            old.apn != body.apn || old.ip != body.ip || old.user != body.user || old.auth != body.auth || !body.password.is_empty()
+        }))
+    }).await;
+    let changed = match changed {
+        Ok(changed) => changed,
+        Err(err) => return axum::Json(serde_json::json!({"error": err})).into_response(),
+    };
+    // 重拨要几十秒，放在基带锁外面做，不挡住短信和其他基带操作。
+    match tokio::task::spawn_blocking(move || crate::cellular::sync_wan(&wan.0, &wan.1, &wan.2, &wan.3, changed)).await {
+        Ok(Ok(())) => axum::Json(serde_json::json!({"ok": true})).into_response(),
+        Ok(Err(err)) => axum::Json(serde_json::json!({"error": err})).into_response(),
+        Err(_) => axum::Json(serde_json::json!({"error": "error.cell.wan"})).into_response(),
     }
 }
 

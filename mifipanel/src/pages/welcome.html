@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
     <link rel="stylesheet" href="/layuimini/lib/font-awesome-4.7.0/css/font-awesome.min.css" media="all">
     <link rel="stylesheet" href="/layuimini/css/public.css?v=5" media="all">
-    <script src="/i18n/i18n.js?v=18"></script>
+    <script src="/i18n/i18n.js?v=20"></script>
     <style>
         .layui-top-box {
             padding: 4px 0 0;
@@ -125,7 +125,7 @@
             </div>
             <div class="sim-meta">
                 <div><span data-i18n="cell.operator">Operator</span><b id="sim-operator">-</b><em id="sim-reg" class="reg-tag reg-idle"></em></div>
-                <div><span data-i18n="cell.data">Data</span><b id="sim-data">-</b></div>
+                <div><span data-i18n="cell.data">Data</span><b id="sim-data">-</b><label class="air-toggle" id="wan-toggle"><input id="wan-on" type="checkbox"><i></i></label></div>
                 <div><span data-i18n="cell.number">Number</span><b id="sim-number">-</b></div>
             </div>
             <div class="sim-access-head">
@@ -175,6 +175,7 @@
         .air-line { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }
         .air-line > span { color: #606266; }
         .air-toggle { position: relative; display: inline-flex; flex: none; cursor: pointer; }
+        .air-toggle[hidden] { display: none; }
         .air-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
         .air-toggle i { width: 36px; height: 20px; border-radius: 10px; background: #dcdfe6; position: relative; display: block; }
         .air-toggle i:before { content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; border-radius: 50%; background: #fff; transition: transform .15s; }
@@ -567,6 +568,7 @@
             return { lte: "LTE", umts: "WCDMA", gsm: "GSM", cdma: "CDMA", nr: "NR" }[rat] || (rat ? String(rat).toUpperCase() : "-");
         }
         var airHold = 0;
+        var wanHold = 0;
         var neighborWidths = null;
         function neighborHead(text, index) {
             var width = neighborWidths && neighborWidths[index] ? " style=\"width:" + neighborWidths[index] + "px\"" : "";
@@ -596,9 +598,29 @@
             var regEl = document.getElementById("sim-reg");
             regEl.className = "reg-tag " + (reg === "home" || reg === "roaming" ? "reg-ok" : (reg === "nosim" || reg === "pin" || reg === "denied" ? "reg-bad" : "reg-idle"));
             regEl.textContent = I18n.t("cell.reg." + reg);
+            var wan = document.getElementById("wan-on");
+            var wanToggle = document.getElementById("wan-toggle");
+            /* 没有网络管理器的设备由系统自己拨号，开关没有意义，状态沿用基带报的连接。 */
+            var managed = !!data.wan_state && data.wan_state !== "unavailable";
+            if (wanToggle) {
+                wanToggle.title = I18n.t("cell.wan");
+                wanToggle.hidden = !managed;
+            }
+            if (wan && wan.dataset.busy !== "1") {
+                var wantWan = !!data.wan_enabled;
+                if (Date.now() < wanHold && wan.checked !== wantWan) {
+                    /* 采样可能还是拨号前的状态，先保持用户刚拨的位置。 */
+                } else {
+                    wan.checked = wantWan;
+                    wanHold = 0;
+                }
+            }
             var dataEl = document.getElementById("sim-data");
-            if (data.sim_data) {
-                var extra = data.sim_ip ? (" " + data.sim_ip) : "";
+            var ip = data.wan_ip || data.sim_ip || "";
+            if (managed && data.wan_state === "activating") {
+                dataEl.textContent = I18n.t("cell.dataWait");
+            } else if (managed ? data.wan_state === "activated" : data.sim_data) {
+                var extra = ip ? (" " + ip) : "";
                 var dur = data.sim_seconds ? (" · " + formatDuration(data.sim_seconds)) : "";
                 dataEl.textContent = I18n.t("cell.dataOn") + extra + dur;
             } else {
@@ -890,7 +912,7 @@
             var auth = data.auth || "none";
             function option(value, label) { return "<option value=\"" + value + "\"" + (value === ip || value === auth ? " selected" : "") + ">" + esc(label) + "</option>"; }
             var body = data.error ? "<p class=\"apn-error\">" + esc(I18n.text(data.error)) + "</p>" : "";
-            body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.name")) + "</span><input id=\"apn-name\" value=\"" + esc(data.apn || "") + "\"></label>";
+            body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.name")) + "</span><input id=\"apn-name\" placeholder=\"" + esc(I18n.t("apn.auto")) + "\" value=\"" + esc(data.apn || "") + "\"></label>";
             body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.ip")) + "</span><select id=\"apn-ip\">" + option("ipv4v6", I18n.t("apn.ipv4v6")) + option("ipv4", I18n.t("apn.ipv4")) + option("ipv6", I18n.t("apn.ipv6")) + "</select></label>";
             body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.user")) + "</span><input id=\"apn-user\" value=\"" + esc(data.user || "") + "\"></label>";
             body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.password")) + "</span><input id=\"apn-password\" type=\"password\" value=\"" + esc(data.password || "") + "\"></label>";
@@ -1198,6 +1220,33 @@
                 })
                 .catch(function () { button.disabled = false; pinDialog({ error: "error.cell.modem" }); });
         };
+        document.getElementById("wan-on").addEventListener("change", function () {
+            var input = this;
+            var on = input.checked;
+            input.dataset.busy = "1";
+            input.disabled = true;
+            fetch("/Home/Wan", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: on }) })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    input.disabled = false;
+                    input.dataset.busy = "";
+                    if (data && data.error === "error.session") { window.top.location.href = "/login"; return; }
+                    if (data && data.error) {
+                        input.checked = !on;
+                        toast(I18n.text(data.error), false);
+                        return;
+                    }
+                    wanHold = Date.now() + 15000;
+                    toast(I18n.t("cell.saved"), true);
+                    loadMetrics();
+                })
+                .catch(function () {
+                    input.disabled = false;
+                    input.dataset.busy = "";
+                    input.checked = !on;
+                    toast(I18n.t("error.cell.wan"), false);
+                });
+        });
         document.getElementById("air-on").addEventListener("change", function () {
             var input = this;
             var on = input.checked;

@@ -11,7 +11,7 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
-pub const VERSION: &str = "0.9";
+pub const VERSION: &str = "1.0";
 
 const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 #[cfg(target_os = "linux")]

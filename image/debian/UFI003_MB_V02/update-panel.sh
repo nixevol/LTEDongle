@@ -46,6 +46,14 @@ while read -r file; do
   put "$PANEL/web/${file#./}" "$WEB_DEST/${file#./}" 0100644
 done < /tmp/web.list
 
+# 蜂窝拨号配置。网络管理器开机读到它，基带就绪后自动拨号。
+CELL=/recipe/cellular.nmconnection
+CELL_DEST=/etc/NetworkManager/system-connections/cellular.nmconnection
+[ -f "$CELL" ] || { echo "缺少 $CELL。请把 image/debian/UFI003_MB_V02 挂到 /recipe。" >&2; exit 1; }
+echo "mkdir /etc/NetworkManager" >> "$cmds"
+echo "mkdir /etc/NetworkManager/system-connections" >> "$cmds"
+put "$CELL" "$CELL_DEST" 0100600
+
 # rm 和 mkdir 在目标不存在或已存在时会报错，属于正常情况；写得对不对由后面的逐个比对来判断。
 debugfs -w -f "$cmds" "$IMG" >/tmp/update-panel.log 2>&1 || true
 
@@ -70,6 +78,9 @@ while read -r file; do
   check "$PANEL/web/${file#./}" "$WEB_DEST/${file#./}"
   count=$((count + 1))
 done < /tmp/web.list
+check "$CELL" "$CELL_DEST"
+debugfs -R "stat $CELL_DEST" "$IMG" 2>/dev/null | grep -q "Mode:  0600" \
+  || { echo "蜂窝连接配置权限不是 600，网络管理器会忽略它" >&2; exit 1; }
 debugfs -R "stat /usr/local/bin/mifipanel" "$IMG" 2>/dev/null | awk '/Mode:/ {print "程序权限 " $0}'
 debugfs -R "ls /etc/systemd/system/multi-user.target.wants" "$IMG" 2>/dev/null | tr -s ' \n' ' ' | grep -q mifipanel.service \
   || { echo "镜像里面板没有设成开机启动" >&2; exit 1; }

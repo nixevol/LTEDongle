@@ -17,6 +17,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/Home/Pin", get(pin_get).post(pin_post))
         .route("/Home/Modes", get(modes_get).post(modes_post))
         .route("/Home/Airplane", post(airplane_post))
+        .route("/Home/Wan", post(wan_post))
         .route("/Home/Traffic", get(traffic_page))
         .route("/Home/Traffic/Status", get(traffic_status))
         .route("/Home/Traffic/Save", post(traffic_save))
@@ -25,6 +26,14 @@ pub fn routes() -> Router<Arc<AppState>> {
 
 pub fn start(app: &Arc<AppState>) {
     crate::cellular::load_airplane(&app.data);
+    tokio::spawn(async move {
+        // 第一轮尽早做：旧镜像里没有蜂窝连接，要先建好，网络管理器才会在基带就绪时自动拨号。
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        loop {
+            tokio::task::spawn_blocking(crate::cellular::maintain_wan).await.ok();
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+        }
+    });
     let watch = Arc::clone(app);
     tokio::spawn(async move {
         loop {
@@ -136,6 +145,18 @@ async fn modes_post(State(app): State<Arc<AppState>>, headers: HeaderMap, Json(b
 #[derive(Deserialize)]
 struct AirBody {
     on: bool,
+}
+
+async fn wan_post(State(app): State<Arc<AppState>>, headers: HeaderMap, Json(body): Json<AirBody>) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return guest();
+    }
+    let on = body.on;
+    match tokio::task::spawn_blocking(move || crate::cellular::set_wan(on)).await {
+        Ok(Ok(())) => Json(json!({ "ok": true })).into_response(),
+        Ok(Err(err)) => fail(err),
+        Err(_) => fail("error.cell.wan".into()),
+    }
 }
 
 async fn airplane_post(State(app): State<Arc<AppState>>, headers: HeaderMap, Json(body): Json<AirBody>) -> Response {
