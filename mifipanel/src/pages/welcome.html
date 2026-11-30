@@ -907,7 +907,7 @@
         function apnDialog(data) {
             var api = (window.parent && window.parent.layer) || window.layer;
             if (!api || !api.open) return;
-            var css = "<style>.apn-box{background:#fff}.apn-body{padding:12px 16px 4px}.apn-row{display:flex;align-items:center;gap:12px;margin:0 0 10px}.apn-row span{width:72px;flex:none;color:#606266}.apn-row input,.apn-row select{flex:1;height:32px;border:1px solid #dcdfe6;border-radius:3px;padding:0 8px;background:#fff;color:#303133}.apn-error{margin:0 0 8px;color:#c45656;font-size:13px}.apn-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid #e4e7ed}</style>";
+            var css = "<style>.apn-box{background:#fff}.apn-body{padding:12px 16px 4px}.apn-row{display:flex;align-items:center;gap:12px;margin:0 0 10px}.apn-row>span:first-child{width:72px;flex:none;color:#606266}.apn-row input,.apn-row select{flex:1;height:32px;border:1px solid #dcdfe6;border-radius:3px;padding:0 8px;background:#fff;color:#303133}.apn-secret{position:relative;flex:1;display:flex;min-width:0}.apn-secret input{min-width:0;padding-right:34px}.apn-eye{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;background:transparent;color:#909399;cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center}.apn-eye:hover{color:#303133}.apn-eye svg{width:16px;height:16px;display:none}.apn-eye .eye-on{display:block}.apn-eye.is-open .eye-on{display:none}.apn-eye.is-open .eye-off{display:block}.apn-error{margin:0 0 8px;color:#c45656;font-size:13px}.apn-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid #e4e7ed}</style>";
             var ip = data.ip || "ipv4v6";
             var auth = data.auth || "none";
             function option(value, label) { return "<option value=\"" + value + "\"" + (value === ip || value === auth ? " selected" : "") + ">" + esc(label) + "</option>"; }
@@ -915,7 +915,8 @@
             body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.name")) + "</span><input id=\"apn-name\" placeholder=\"" + esc(I18n.t("apn.auto")) + "\" value=\"" + esc(data.apn || "") + "\"></label>";
             body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.ip")) + "</span><select id=\"apn-ip\">" + option("ipv4v6", I18n.t("apn.ipv4v6")) + option("ipv4", I18n.t("apn.ipv4")) + option("ipv6", I18n.t("apn.ipv6")) + "</select></label>";
             body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.user")) + "</span><input id=\"apn-user\" value=\"" + esc(data.user || "") + "\"></label>";
-            body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.password")) + "</span><input id=\"apn-password\" type=\"password\" value=\"" + esc(data.password || "") + "\"></label>";
+            var eye = "<button type=\"button\" class=\"apn-eye\" title=\"" + esc(I18n.t("wifi.show")) + "\"><svg class=\"eye-on\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg><svg class=\"eye-off\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 3l18 18\"/><path d=\"M10.6 6.2A10.7 10.7 0 0 1 12 6c6.5 0 10 6 10 6a18.4 18.4 0 0 1-4.1 4.6\"/><path d=\"M6.1 6.1C3.6 7.8 2 12 2 12s3.5 7 10 7a10.8 10.8 0 0 0 4.2-.8\"/><path d=\"M9.9 9.9a3 3 0 0 0 4.2 4.2\"/></svg></button>";
+            body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.password")) + "</span><span class=\"apn-secret\"><input id=\"apn-password\" type=\"password\" autocomplete=\"off\" value=\"" + esc(data.password || "") + "\">" + eye + "</span></label>";
             body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.auth")) + "</span><select id=\"apn-auth\">" + ["none", "pap", "chap", "pap-chap"].map(function (value) { return "<option value=\"" + value + "\"" + (value === auth ? " selected" : "") + ">" + esc(I18n.t("apn." + (value === "pap-chap" ? "both" : value === "none" ? "none" : value))) + "</option>"; }).join("") + "</select></label>";
             var html = css + "<div class=\"apn-box\"><div class=\"apn-body\">" + body + "</div><div class=\"apn-foot\"><button type=\"button\" class=\"layui-btn layui-btn-primary layui-btn-sm\" id=\"apn-cancel\">" + esc(I18n.t("apn.cancel")) + "</button><button type=\"button\" class=\"layui-btn layui-btn-sm\" id=\"apn-save\">" + esc(I18n.t("apn.save")) + "</button></div></div>";
             var view = window.parent || window;
@@ -931,6 +932,15 @@
                     if (content) { content.style.overflow = "visible"; content.style.padding = "0"; content.style.height = "auto"; }
                     var cancel = root.querySelector("#apn-cancel");
                     if (cancel) cancel.onclick = function () { api.close(index); };
+                    var eyeButton = root.querySelector(".apn-eye");
+                    if (eyeButton) eyeButton.onclick = function (event) {
+                        event.preventDefault();
+                        var input = root.querySelector("#apn-password");
+                        var shown = input.type === "password";
+                        input.type = shown ? "text" : "password";
+                        eyeButton.classList.toggle("is-open", shown);
+                        eyeButton.title = I18n.t(shown ? "wifi.hide" : "wifi.show");
+                    };
                     var save = root.querySelector("#apn-save");
                     if (!save) return;
                     save.onclick = function () {

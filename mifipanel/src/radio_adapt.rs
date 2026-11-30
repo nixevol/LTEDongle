@@ -446,10 +446,12 @@ fn mm_apn_get(modem: u32) -> Result<Apn, String> {
     let mut apn = field(&text, "modem.3gpp.eps.initial-bearer.settings.apn");
     let mut ip = field(&text, "modem.3gpp.eps.initial-bearer.settings.ip-type");
     let mut user = field(&text, "modem.3gpp.eps.initial-bearer.settings.user");
+    let mut password = field(&text, "modem.3gpp.eps.initial-bearer.settings.password");
     if apn == "--" { apn.clear(); }
     if user == "--" { user.clear(); }
+    if password == "--" { password.clear(); }
     if ip.is_empty() || ip == "--" { ip = "ipv4v6".into(); }
-    Ok(Apn { apn, ip, user, password: String::new(), auth: "none".into() })
+    Ok(Apn { apn, ip, user, password, auth: "none".into() })
 }
 
 #[cfg(target_os = "linux")]
@@ -495,6 +497,7 @@ fn qmi_apn_get() -> Option<Apn> {
     let mut apn = quoted_after(&text, "APN:");
     let pdp = quoted_after(&text, "PDP type:");
     let user = quoted_after(&text, "Username:");
+    let password = quoted_exact(&text, "Password:");
     let auth = quoted_after(&text, "Auth:");
     if apn == "''" { apn.clear(); }
     let ip = match pdp.as_str() {
@@ -509,7 +512,7 @@ fn qmi_apn_get() -> Option<Apn> {
         (false, true) => "chap",
         _ => "none",
     };
-    Some(Apn { apn, ip: ip.into(), user, password: String::new(), auth: auth.into() })
+    Some(Apn { apn, ip: ip.into(), user, password, auth: auth.into() })
 }
 
 #[cfg(target_os = "linux")]
@@ -564,6 +567,19 @@ fn quoted_after(text: &str, label: &str) -> String {
         let line = line.trim();
         let Some(rest) = line.strip_prefix(label) else { continue };
         return rest.trim().trim_matches('\'').trim().to_string();
+    }
+    String::new()
+}
+
+/// 密码里可以有空格和单引号，只去掉 qmicli 包在外面的那一对单引号，里面原样保留。
+fn quoted_exact(text: &str, label: &str) -> String {
+    for line in text.lines() {
+        let Some(rest) = line.trim_start().strip_prefix(label) else { continue };
+        let rest = rest.strip_prefix(' ').unwrap_or(rest).trim_end_matches(['\r', '\n']);
+        return match rest.strip_prefix('\'').and_then(|inner| inner.strip_suffix('\'')) {
+            Some(inner) => inner.to_string(),
+            None => rest.trim().to_string(),
+        };
     }
     String::new()
 }
@@ -624,6 +640,14 @@ mod tests {
         assert_eq!(quoted_after(&first, "APN:"), "cmnet");
         assert_eq!(quoted_after(&first, "Auth:"), "pap, chap");
         assert_eq!(validate_apn("cmnet", "ipv5", "", "", "none"), Err("error.apn.ip".into()));
+    }
+
+    #[test]
+    fn profile_password_is_read_exactly() {
+        let text = "\t\tUsername: 'probeuser'\n\t\tPassword: ' it's a pw '\n\t\tAuth: 'none'\n";
+        assert_eq!(quoted_exact(text, "Password:"), " it's a pw ");
+        assert_eq!(quoted_exact("\t\tPassword: ''\n", "Password:"), "");
+        assert_eq!(quoted_exact("\t\tUsername: ''\n", "Password:"), "");
     }
 
     #[test]

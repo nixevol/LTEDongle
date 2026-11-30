@@ -248,11 +248,14 @@ async fn apn_set(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::Jso
     let wan = (body.apn.clone(), body.ip.clone(), body.user.clone(), body.password.clone());
     let changed = block_modem(Arc::clone(&app), move |_| {
         let before = crate::radio_adapt::apn_get().ok();
-        crate::radio_adapt::apn_set(&body.apn, &body.ip, &body.user, &body.password, &body.auth)?;
-        // 基带读不出密码，填了密码就当作改过。
-        Ok(before.map_or(true, |old| {
-            old.apn != body.apn || old.ip != body.ip || old.user != body.user || old.auth != body.auth || !body.password.is_empty()
-        }))
+        let changed = before.map_or(true, |old| {
+            old.apn != body.apn || old.ip != body.ip || old.user != body.user || old.auth != body.auth || old.password != body.password
+        });
+        // 1 号配置也是附着用的，内容没变也去改写的话基带会重新附着，数据连接白白断一次。
+        if changed {
+            crate::radio_adapt::apn_set(&body.apn, &body.ip, &body.user, &body.password, &body.auth)?;
+        }
+        Ok(changed)
     }).await;
     let changed = match changed {
         Ok(changed) => changed,

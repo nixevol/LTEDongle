@@ -544,15 +544,15 @@ pub(crate) fn render_profile(profile: &WanProfile) -> String {
     let on = if profile.enabled { "true" } else { "false" };
     let mut gsm = String::from("auto-config=false\n");
     if !profile.apn.is_empty() {
-        gsm.push_str(&format!("apn={}\n", profile.apn));
+        gsm.push_str(&format!("apn={}\n", keyfile_escape(&profile.apn)));
         if !profile.user.is_empty() {
-            gsm.push_str(&format!("username={}\n", profile.user));
+            gsm.push_str(&format!("username={}\n", keyfile_escape(&profile.user)));
         }
         // 没有密码时标成不需要，否则填了用户名的连接会一直等密码。
         if profile.password.is_empty() {
             gsm.push_str("password-flags=4\n");
         } else {
-            gsm.push_str(&format!("password={}\npassword-flags=0\n", profile.password));
+            gsm.push_str(&format!("password={}\npassword-flags=0\n", keyfile_escape(&profile.password)));
         }
     }
     let (v4, v6) = match profile.ip.as_str() {
@@ -569,6 +569,7 @@ pub(crate) fn parse_profile(text: &str) -> WanProfile {
     let mut v4 = String::new();
     let mut v6 = String::new();
     for raw in text.lines() {
+        let raw = raw.trim_end_matches('\r');
         let line = raw.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -577,8 +578,10 @@ pub(crate) fn parse_profile(text: &str) -> WanProfile {
             section = line[1..line.len() - 1].to_string();
             continue;
         }
-        let Some((key, value)) = line.split_once('=') else { continue };
-        let value = value.trim();
+        // 值只去掉等号后面的空白，结尾的空格是值的一部分（密码里可能有）。
+        let Some((key, value)) = raw.trim_start().split_once('=') else { continue };
+        let value = keyfile_unescape(value.trim_start());
+        let value = value.as_str();
         match (section.as_str(), key.trim()) {
             ("connection", "uuid") if !value.is_empty() => profile.uuid = value.to_string(),
             ("connection", "autoconnect") => profile.enabled = !matches!(value, "false" | "no" | "0"),
@@ -596,6 +599,35 @@ pub(crate) fn parse_profile(text: &str) -> WanProfile {
         _ => "ipv4v6".into(),
     };
     profile
+}
+
+/// 网络管理器的配置文件读值时会吃掉开头的空格，开头的空格要写成 \s，反斜杠要写成 \\。
+fn keyfile_escape(value: &str) -> String {
+    let escaped = value.replace('\\', "\\\\").replace('\t', "\\t");
+    match escaped.strip_prefix(' ') {
+        Some(rest) => format!("\\s{rest}"),
+        None => escaped,
+    }
+}
+
+fn keyfile_unescape(value: &str) -> String {
+    let mut out = String::new();
+    let mut chars = value.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        match chars.next() {
+            Some('s') => out.push(' '),
+            Some('t') => out.push('\t'),
+            Some('n') => out.push('\n'),
+            Some('r') => out.push('\r'),
+            Some(other) => out.push(other),
+            None => out.push('\\'),
+        }
+    }
+    out
 }
 
 /// 读 `nmcli -t -f GENERAL.STATE,IP4.ADDRESS,IP6.ADDRESS connection show cellular` 的输出。
@@ -734,7 +766,7 @@ fn maintain_wan_linux() {
 }
 
 /// 基带 1 号配置同时是 LTE 附着用的接入点。它里面存着 APN 时，基带不接受空 APN 拨号
-/// （null-apn-disallowed），所以连接配置没写 APN 就照抄基带的。基带读不出密码，只抄 APN 和用户名。
+/// （null-apn-disallowed），所以连接配置没写 APN 就照抄基带的。
 #[cfg(target_os = "linux")]
 fn adopt_modem_apn() {
     let mut profile = read_profile();
@@ -747,6 +779,7 @@ fn adopt_modem_apn() {
     }
     profile.apn = modem.apn;
     profile.user = modem.user;
+    profile.password = modem.password;
     profile.ip = modem.ip;
     if write_profile(&profile).is_ok() {
         let _ = load_profile();
@@ -1035,6 +1068,11 @@ mod tests {
         assert!(text.contains("autoconnect=false\n"));
         assert!(text.contains("method=disabled\n"));
         assert_eq!(parse_profile(&text), profile);
+        let spaced = WanProfile { password: " pw it's 1 ".into(), ..profile.clone() };
+        let text = render_profile(&spaced);
+        assert!(text.contains("\npassword=\\spw it's 1 \n"));
+        assert_eq!(parse_profile(&text), spaced);
+        assert_eq!(parse_profile(&text.replace('\n', "\r\n")), spaced);
         let open = render_profile(&WanProfile { password: String::new(), ..profile.clone() });
         assert!(open.contains("password-flags=4\n"));
         assert!(!open.contains("password="));
