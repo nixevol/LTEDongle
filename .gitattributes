@@ -1,0 +1,5 @@
+# 这些文件放进板子或 Linux 容器里用，Windows 上检出也必须是 LF。
+*.sh text eol=lf
+*.service text eol=lf
+*.nmconnection text eol=lf
+image/**/*.conf text eol=lf
