@@ -346,6 +346,8 @@ pub fn elf_ok(bytes: &[u8]) -> bool {
 
 const MAX_WEB_FILE: usize = 8 * 1024 * 1024;
 const MAX_WEB_TOTAL: usize = 24 * 1024 * 1024;
+const MAX_OFFLINE_FILE: usize = 8 * 1024 * 1024;
+const MAX_OFFLINE_TOTAL: usize = 16 * 1024 * 1024;
 const MAX_ZIP_ENTRIES: usize = 4000;
 
 /// 一次升级要用到的内容。
@@ -355,6 +357,8 @@ pub struct Package {
     pub web: Vec<(String, Vec<u8>)>,
     pub radio: Option<String>,
     pub imei: Option<String>,
+    /// 离线程序：文件名和内容。只更新面板、不刷系统时，热点和终端靠它们。
+    pub offline: Vec<(String, Vec<u8>)>,
 }
 
 struct ZipEntry {
@@ -366,15 +370,15 @@ struct ZipEntry {
     encrypted: bool,
 }
 
-/// 上传的可以是面板程序本身，也可以是发布压缩包：程序 mifipanel、web 目录和两份方案库，
-/// 外面可以套一层目录。压缩包里别的文件一概不碰，也不往 web 目录之外写。
+/// 上传的可以是面板程序本身，也可以是发布压缩包：程序、页面、方案库和 offline 里的离线程序。
+/// 外面可以套一层目录。离线程序只按文件名写到面板自己的目录，不接受子目录。
 pub fn read_package(bytes: &[u8]) -> Result<Package, String> {
     if bytes.is_empty() || bytes.len() > MAX_IMAGE {
         return Err("error.system.size".into());
     }
     if !(bytes.len() >= 2 && bytes[0] == b'P' && bytes[1] == b'K') {
         return if elf_ok(bytes) {
-            Ok(Package { elf: bytes.to_vec(), web: Vec::new(), radio: None, imei: None })
+            Ok(Package { elf: bytes.to_vec(), web: Vec::new(), radio: None, imei: None, offline: Vec::new() })
         } else {
             Err("error.system.elf".into())
         };
@@ -399,10 +403,13 @@ pub fn read_package(bytes: &[u8]) -> Result<Package, String> {
     let web_prefix = format!("{root}web/");
     let radio_name = format!("{root}radio-schemes.json");
     let imei_name = format!("{root}imei-schemes.json");
+    let offline_prefix = format!("{root}offline/");
     let mut web = Vec::new();
     let mut total = 0usize;
+    let mut offline_total = 0usize;
     let mut radio = None;
     let mut imei = None;
+    let mut offline = Vec::new();
     for entry in &entries {
         if entry.name.ends_with('/') {
             continue;
@@ -417,13 +424,28 @@ pub fn read_package(bytes: &[u8]) -> Result<Package, String> {
                 return Err("error.system.size".into());
             }
             web.push((rel.to_string(), data));
+        } else if let Some(name) = entry.name.strip_prefix(&offline_prefix) {
+            if !offline_name_ok(name) {
+                return Err("error.system.zip".into());
+            }
+            let data = zip_read(bytes, entry, MAX_OFFLINE_FILE)?;
+            offline_total += data.len();
+            if offline_total > MAX_OFFLINE_TOTAL {
+                return Err("error.system.size".into());
+            }
+            offline.push((name.to_string(), data));
         } else if entry.name == radio_name {
             radio = String::from_utf8(zip_read(bytes, entry, MAX_FILE)?).ok();
         } else if entry.name == imei_name {
             imei = String::from_utf8(zip_read(bytes, entry, MAX_FILE)?).ok();
         }
     }
-    Ok(Package { elf, web, radio, imei })
+    Ok(Package { elf, web, radio, imei, offline })
+}
+
+/// offline 里只放文件，不放子目录。名字和页面文件用同一套字符限制。
+pub fn offline_name_ok(name: &str) -> bool {
+    !name.contains('/') && name_part_ok(name)
 }
 
 /// 面板程序在压缩包里的位置决定包的根：直接放在最外层，或者只套一层目录。
@@ -513,6 +535,26 @@ fn zip_read(bytes: &[u8], entry: &ZipEntry, limit: usize) -> Result<Vec<u8>, Str
         return Err("error.system.size".into());
     }
     Ok(out)
+}
+
+/// 把升级包里的离线文件写到面板数据目录旁。可执行程序（没有扩展名的，例如 ttyd）标成 755。
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn install_offline(dir: &Path, files: &[(String, Vec<u8>)]) -> Result<(), String> {
+    if files.is_empty() {
+        return Ok(());
+    }
+    fs::create_dir_all(dir).map_err(|_| "error.system.upgrade".to_string())?;
+    for (name, data) in files {
+        if !offline_name_ok(name) {
+            return Err("error.system.zip".into());
+        }
+        let path = dir.join(name);
+        crate::store::write_atomic(&path, data).map_err(|_| "error.system.upgrade".to_string())?;
+        if !name.contains('.') {
+            mark_exec(&path).map_err(|_| "error.system.upgrade".to_string())?;
+        }
+    }
+    Ok(())
 }
 
 /// 把升级包里的页面文件写进 web 目录。路径在读包时已经查过，这里再查一遍。
@@ -655,6 +697,7 @@ pub fn upgrade_image(bytes: &[u8], web: &Path) -> Result<String, String> {
         if let Some(text) = &package.imei {
             let _ = crate::imei_adapt::install_catalog(text);
         }
+        install_offline(Path::new("/usr/local/share/mifipanel/offline"), &package.offline)?;
         Ok(version)
     }
     #[cfg(not(target_os = "linux"))]
@@ -1389,6 +1432,7 @@ mod tests {
             ("panel\\mifipanel.service", b"[Unit]", false),
             ("panel\\radio-schemes.json", radio, false),
             ("panel\\offline\\hostapd_2.10-24_arm64.deb", b"deb", false),
+            ("panel\\offline\\ttyd", b"ttyd-bin", false),
         ]);
         let package = read_package(&release).unwrap();
         assert_eq!(package.elf, good);
@@ -1397,6 +1441,15 @@ mod tests {
         assert_eq!(package.web[0].1, en);
         assert_eq!(package.radio.as_deref(), Some(std::str::from_utf8(radio).unwrap()));
         assert!(package.imei.is_none());
+        let offline: Vec<&str> = package.offline.iter().map(|item| item.0.as_str()).collect();
+        assert_eq!(offline, vec!["hostapd_2.10-24_arm64.deb", "ttyd"]);
+        assert_eq!(package.offline[1].1, b"ttyd-bin");
+        let offline_dir = scratch();
+        install_offline(&offline_dir, &package.offline).unwrap();
+        assert_eq!(fs::read(offline_dir.join("hostapd_2.10-24_arm64.deb")).unwrap(), b"deb");
+        assert_eq!(fs::read(offline_dir.join("ttyd")).unwrap(), b"ttyd-bin");
+        assert!(install_offline(&offline_dir, &[("../ttyd".into(), b"x".to_vec())]).is_err());
+        assert!(read_package(&zip_many(&[("mifipanel", &good, false), ("offline/nested/ttyd", b"x", false)])).is_err());
         // 页面文件只落在 web 目录里面。
         let dir = scratch();
         install_web(&dir, &package.web).unwrap();

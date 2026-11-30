@@ -38,6 +38,8 @@ pub struct AppState {
     pub events: broadcast::Sender<Push>,
     pub data: PathBuf,
     pub web: PathBuf,
+    /// ttyd 只听这个本机地址。测试可以换成自己的模拟端口。
+    pub ttyd: std::net::SocketAddr,
     session_seq: AtomicU64,
 }
 
@@ -54,6 +56,7 @@ impl AppState {
             events,
             web,
             data,
+            ttyd: crate::terminal::listen_addr(),
             session_seq: AtomicU64::new(1),
         }
     }
@@ -71,6 +74,7 @@ pub fn router(state: Arc<AppState>, web: PathBuf) -> Router {
         .merge(crate::api_wifi::routes())
         .merge(crate::api_cell::routes())
         .merge(crate::api_system::routes())
+        .merge(crate::terminal::routes())
         .route("/events", get(events))
         .nest_service("/layuimini", ServeDir::new(web.join("layuimini")))
         .nest_service("/moban2", ServeDir::new(web.join("moban2")))

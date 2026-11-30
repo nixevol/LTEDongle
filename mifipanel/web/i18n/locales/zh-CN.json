@@ -18,7 +18,12 @@
     "settings": "系统设置",
     "forwardLog": "转发记录",
     "traffic": "流量统计",
+    "terminal": "终端",
     "system": "系统维护"
+  },
+  "terminal": {
+    "missing": "这台设备还没有安装终端程序",
+    "down": "终端暂时打不开，请稍后再试"
   },
   "shell": {
     "expand": "展开或收起",

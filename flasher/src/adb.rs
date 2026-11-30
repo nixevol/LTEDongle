@@ -370,14 +370,17 @@ pub fn install_panel(device: &AdbDevice, report: &dyn Fn(&str)) -> Result<(), St
     if let Some(path) = &bundle.imei {
         push(device, path, "/usr/local/share/mifipanel/imei-schemes.json")?;
     }
-    if let Some(path) = &bundle.deb {
-        let name = path.file_name().and_then(|item| item.to_str()).unwrap_or("hostapd.deb");
+    for path in &bundle.offline {
+        let Some(name) = path.file_name().and_then(|item| item.to_str()) else { continue };
+        if name.contains('/') || name.contains('\\') || name.contains("..") {
+            continue;
+        }
         push(device, path, &format!("/usr/local/share/mifipanel/offline/{name}"))?;
     }
     report("正在启动服务");
     shell(
         device,
-        "systemctl stop mifipanel.service >/dev/null 2>&1 || true; mv /tmp/mifipanel.new /usr/local/bin/mifipanel && chmod 755 /usr/local/bin/mifipanel && chmod 644 /etc/systemd/system/mifipanel.service && systemctl daemon-reload && systemctl enable mifipanel.service && systemctl restart mifipanel.service",
+        "systemctl stop mifipanel.service >/dev/null 2>&1 || true; mv /tmp/mifipanel.new /usr/local/bin/mifipanel && chmod 755 /usr/local/bin/mifipanel && chmod 644 /etc/systemd/system/mifipanel.service && { chmod 755 /usr/local/share/mifipanel/offline/ttyd >/dev/null 2>&1 || true; } && systemctl daemon-reload && systemctl enable mifipanel.service && systemctl restart mifipanel.service",
     )?;
     Ok(())
 }
@@ -435,7 +438,7 @@ struct PanelBundle {
     service: std::path::PathBuf,
     radio: Option<std::path::PathBuf>,
     imei: Option<std::path::PathBuf>,
-    deb: Option<std::path::PathBuf>,
+    offline: Vec<std::path::PathBuf>,
 }
 
 fn panel_bundle() -> Result<PanelBundle, String> {
@@ -456,19 +459,24 @@ fn panel_bundle() -> Result<PanelBundle, String> {
         let web = root.join("web");
         let service = root.join("mifipanel.service");
         if bin.is_file() && web.is_dir() && service.is_file() {
-            let offline = root.join("offline");
-            let deb = std::fs::read_dir(&offline).ok().and_then(|entries| {
-                entries.flatten().map(|entry| entry.path()).find(|path| {
-                    path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with("hostapd") && name.ends_with(".deb"))
-                })
-            });
+            let offline_dir = root.join("offline");
+            let mut offline = std::fs::read_dir(&offline_dir).ok().map(|entries| {
+                let mut files: Vec<_> = entries.flatten().map(|entry| entry.path()).filter(|path| path.is_file()).collect();
+                files.sort();
+                files
+            }).unwrap_or_default();
+            // 终端程序有时和离线包分开放。两种位置都带走，避免只更新面板时丢掉它。
+            let beside = root.join("ttyd");
+            if beside.is_file() && !offline.iter().any(|path| path.file_name() == beside.file_name()) {
+                offline.push(beside);
+            }
             return Ok(PanelBundle {
                 bin,
                 web,
                 service,
                 radio: root.join("radio-schemes.json").is_file().then(|| root.join("radio-schemes.json")),
                 imei: root.join("imei-schemes.json").is_file().then(|| root.join("imei-schemes.json")),
-                deb,
+                offline,
             });
         }
     }

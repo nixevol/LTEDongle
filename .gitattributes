@@ -3,3 +3,4 @@
 *.service text eol=lf
 *.nmconnection text eol=lf
 image/**/*.conf text eol=lf
+mifipanel/offline/ttyd binary

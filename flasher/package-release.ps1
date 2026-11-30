@@ -21,6 +21,7 @@ $service = Join-Path $source 'mifipanel.service'
 $radio = Join-Path $source 'radio-schemes.json'
 $imei = Join-Path $source 'imei-schemes.json'
 $offline = Join-Path $source 'offline'
+$ttyd = Join-Path $offline 'ttyd'
 $panel = Join-Path $flasher 'panel'
 $dist = Join-Path $flasher 'dist'
 $zip = Join-Path $dist 'panel.zip'
@@ -52,6 +53,9 @@ if (Test-Path -LiteralPath $offline -PathType Container) {
         $missing += "缺少 hostapd 的 deb：$offline\hostapd*.deb"
     }
 }
+if (-not (Test-Path -LiteralPath $ttyd -PathType Leaf)) {
+    $missing += "缺少网页终端程序：$ttyd"
+}
 
 if ($missing.Count -gt 0) {
     [Console]::Error.WriteLine('打包失败。本脚本不会交叉编译，请先备好下面这些文件。')
@@ -77,6 +81,12 @@ Copy-Item -LiteralPath $radio -Destination (Join-Path $panel 'radio-schemes.json
 Copy-Item -LiteralPath $imei -Destination (Join-Path $panel 'imei-schemes.json') -Force
 foreach ($deb in $debs) {
     Copy-Item -LiteralPath $deb.FullName -Destination (Join-Path $offlineDir $deb.Name) -Force
+}
+Copy-Item -LiteralPath $ttyd -Destination (Join-Path $offlineDir 'ttyd') -Force
+Copy-Item -LiteralPath $ttyd -Destination (Join-Path $panel 'ttyd') -Force
+$license = Join-Path $offline 'LICENSE-ttyd'
+if (Test-Path -LiteralPath $license -PathType Leaf) {
+    Copy-Item -LiteralPath $license -Destination (Join-Path $offlineDir 'LICENSE-ttyd') -Force
 }
 
 $stagedBin = Join-Path $panel 'mifipanel'

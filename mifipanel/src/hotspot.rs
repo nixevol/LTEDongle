@@ -759,10 +759,28 @@ fn dnsmasq_bin() -> &'static str {
 }
 
 fn offline_debs() -> Vec<PathBuf> {
-    vec![
+    let mut out = vec![
         PathBuf::from("/usr/local/share/mifipanel/offline/hostapd_2.10-24_arm64.deb"),
         PathBuf::from("/usr/local/share/mifipanel/hostapd_2.10-24_arm64.deb"),
-    ]
+    ];
+    out.extend(hostapd_debs_in(Path::new("/usr/local/share/mifipanel/offline")));
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn hostapd_debs_in(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|item| item.to_str()) else { continue };
+        if name.starts_with("hostapd") && name.ends_with(".deb") {
+            out.push(path);
+        }
+    }
+    out.sort();
+    out
 }
 
 fn sort_bands(bands: &mut Vec<String>) {
@@ -1260,6 +1278,20 @@ fn cstr(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offline_directory_is_searched_for_hostapd() {
+        let dir = std::env::temp_dir().join(format!("mifipanel-deb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("hostapd_2.10-24_arm64.deb"), b"deb").unwrap();
+        std::fs::write(dir.join("ttyd"), b"bin").unwrap();
+        std::fs::write(dir.join("notes.txt"), b"no").unwrap();
+        let found = hostapd_debs_in(&dir);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].ends_with("hostapd_2.10-24_arm64.deb"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn splits_subnets_and_writes_hostapd() {

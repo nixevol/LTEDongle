@@ -20,6 +20,7 @@ mod settings;
 mod sms_ops;
 mod store;
 mod system;
+mod terminal;
 mod usb;
 mod wifi;
 
@@ -108,6 +109,7 @@ async fn server() -> Result<(), String> {
     api_wifi::start(&app);
     api_cell::start(&app);
     api_system::start(&app);
+    terminal::start();
     let publisher = Arc::clone(&app);
     tokio::spawn(async move { publish_metrics(publisher).await });
     tokio::spawn(async move {

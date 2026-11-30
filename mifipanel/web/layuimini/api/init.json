@@ -61,6 +61,12 @@
       ]
     },
     {
+      "title": "nav.terminal",
+      "icon": "fa fa-terminal",
+      "href": "/tty/",
+      "target": "_self"
+    },
+    {
       "title": "nav.settings",
       "icon": "fa fa-cog",
       "href": "/Home/Settings",

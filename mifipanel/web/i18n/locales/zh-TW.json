@@ -18,7 +18,12 @@
     "settings": "系統設定",
     "forwardLog": "轉發記錄",
     "traffic": "流量統計",
+    "terminal": "終端",
     "system": "系統維護"
+  },
+  "terminal": {
+    "missing": "這台裝置還沒有安裝終端程式",
+    "down": "終端暫時打不開，請稍後再試"
   },
   "shell": {
     "expand": "展開或收合",

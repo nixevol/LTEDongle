@@ -18,7 +18,12 @@
     "settings": "Settings",
     "forwardLog": "Forwarding log",
     "traffic": "Data usage",
+    "terminal": "Terminal",
     "system": "Maintenance"
+  },
+  "terminal": {
+    "missing": "The terminal program is not installed on this device",
+    "down": "The terminal is not ready yet. Try again in a moment"
   },
   "shell": {
     "expand": "Expand or collapse",
