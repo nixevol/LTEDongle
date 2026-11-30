@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
     <link rel="stylesheet" href="/layuimini/lib/font-awesome-4.7.0/css/font-awesome.min.css" media="all">
-    <link rel="stylesheet" href="/layuimini/css/public.css?v=4" media="all">
+    <link rel="stylesheet" href="/layuimini/css/public.css?v=5" media="all">
     <script src="/i18n/i18n.js?v=18"></script>
     <style>
         html, body { height: 100%; background: #f2f2f2; }
@@ -16,18 +16,24 @@
         .set-top h3 { margin: 0; font-size: 16px; color: #303133; }
         .set-top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .set-ver { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 14px; background: #ecfdf5; color: #047857; font-size: 13px; font-weight: 650; }
-        .set-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr); gap: 12px; align-items: start; }
+        .set-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 400px)); grid-auto-rows: 4px; grid-auto-flow: row dense; justify-content: start; column-gap: 12px; row-gap: 12px; align-items: start; }
         .set-card { position: relative; background: #fff; border: 1px solid #c0c6d0; border-radius: 4px; padding: 12px 14px 14px; box-shadow: 0 1px 4px rgba(15,35,70,.06); }
         .set-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 12px; }
         .set-head h3 { margin: 0; font-size: 15px; color: #303133; }
         .set-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; row-gap: 12px; align-items: center; }
         .set-fields > label { color: #606266; white-space: nowrap; }
-        .set-line { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+        .set-line { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 32px; }
         .set-line > span { color: #606266; white-space: nowrap; }
         .set-foot { display: flex; justify-content: flex-end; margin-top: 14px; }
         .set-foot .layui-btn { width: auto; }
-        .set-fields input[type="time"], .set-fields input[type="file"] { height: 34px; width: 100%; box-sizing: border-box; }
-        .set-fields input[type="time"] { border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; }
+        .set-fields input[type="time"], .set-fields input[type="text"], .set-fields input[type="password"], .set-fields input[type="file"], .set-fields select { height: 34px; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+        .set-fields select { border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; background: #fff; }
+        .set-value { color: #303133; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .set-actions { display: flex; justify-content: flex-end; min-width: 0; }
+        .set-actions .layui-btn, .set-foot .layui-btn { width: auto; }
+        .set-file { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+        .set-file input { flex: 1; min-width: 0; }
+        .set-fields input[type="time"], .set-fields input[type="text"], .set-fields input[type="password"] { border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; }
         .set-langs, .set-days { display: flex; flex-wrap: wrap; gap: 6px; }
         .set-langs button, .set-days button { min-width: 36px; height: 32px; padding: 0 10px; border: 1px solid #dcdfe6; border-radius: 3px; background: #fff; color: #303133; cursor: pointer; }
         .set-langs button.is-on, .set-days button.is-on { background: #16a34a; border-color: #16a34a; color: #fff; }
@@ -44,8 +50,8 @@
         .set-lib span { color: #047857; font-size: 13px; }
         .set-lib input[type="file"] { max-width: 100%; }
         .set-lib button { align-self: flex-end; width: auto; height: 32px; line-height: 30px; }
-        @media (max-width: 800px) {
-            .set-grid { grid-template-columns: 1fr; }
+        @media (max-width: 640px) {
+            .set-grid { grid-template-columns: minmax(0, 1fr); }
             .set-top { align-items: flex-start; }
             .set-top-actions { width: auto; margin-left: auto; }
             .set-top-actions .layui-btn { flex: 0 0 auto; }
@@ -62,15 +68,66 @@
 <body>
 <div class="set-page">
     <div class="set-top">
-        <h3 data-i18n="settings.title">Settings</h3>
+        <span class="set-ver" id="ver"></span>
         <div class="set-top-actions">
-            <span class="set-ver" id="ver"></span>
             <button class="layui-btn layui-btn-primary layui-btn-sm" id="btn-reboot" type="button"><i class="fa fa-power-off"></i> <span data-i18n="settings.reboot">Reboot</span></button>
             <button class="layui-btn layui-btn-primary layui-btn-sm" id="btn-password" type="button"><i class="fa fa-lock"></i> <span data-i18n="settings.password">Password</span></button>
             <button class="layui-btn layui-btn-primary layui-btn-sm" id="btn-logout" type="button"><i class="fa fa-sign-out"></i> <span data-i18n="settings.logout">Sign out</span></button>
         </div>
     </div>
     <div class="set-grid">
+        <section class="set-card">
+            <div class="set-head"><h3 data-i18n="settings.language">Language</h3></div>
+            <div class="set-langs" id="langs">
+                <button type="button" data-lang="zh-CN">简体中文</button>
+                <button type="button" data-lang="zh-TW">繁體中文</button>
+                <button type="button" data-lang="en">English</button>
+                <button type="button" data-lang="kk">Қазақша</button>
+            </div>
+        </section>
+        <section class="set-card has-save">
+            <div class="set-head"><h3 data-i18n="system.timeTitle">Time</h3></div>
+            <div class="set-fields">
+                <label data-i18n="system.clock">Current time</label>
+                <span class="set-value" id="clock"></span>
+                <label for="zone" data-i18n="system.zone">Time zone</label>
+                <select id="zone"></select>
+                <label data-i18n="system.sync">Sync</label>
+                <span class="set-value" id="sync" data-i18n="system.notSyncing">Not syncing</span>
+                <label data-i18n="system.calibrateLabel">Calibrate</label>
+                <div class="set-actions"><button class="layui-btn layui-btn-primary layui-btn-sm" id="btn-clock" type="button" data-i18n="system.calibrate">Use browser time</button></div>
+            </div>
+            <div class="set-foot">
+                <button class="layui-btn layui-btn-sm" id="btn-zone" type="button" data-i18n="settings.save">Save</button>
+            </div>
+        </section>
+        <section class="set-card has-save" id="sys-account">
+            <div class="set-head"><h3 data-i18n="system.account">Account</h3></div>
+            <div class="set-fields">
+                <label for="sys-user" data-i18n="system.username">Username</label>
+                <input id="sys-user" type="text" maxlength="32" autocomplete="username">
+                <label for="sys-pass" data-i18n="password.old">Current password</label>
+                <input id="sys-pass" type="password" maxlength="128" autocomplete="current-password">
+            </div>
+            <div class="set-foot">
+                <button class="layui-btn layui-btn-sm" id="btn-user" type="button" data-i18n="settings.save">Save</button>
+            </div>
+        </section>
+        <section class="set-card">
+            <div class="set-head"><h3 data-i18n="settings.features">Features</h3></div>
+            <div class="set-line">
+                <span>ADB</span>
+                <label class="set-toggle"><input id="adb-on" type="checkbox"><i></i></label>
+            </div>
+            <div class="set-line">
+                <span data-i18n="system.wan">WAN access</span>
+                <label class="set-toggle"><input id="wan-on" type="checkbox"><i></i></label>
+            </div>
+            <div class="set-line">
+                <span data-i18n="system.ssh">SSH</span>
+                <label class="set-toggle"><input id="ssh-on" type="checkbox"><i></i></label>
+            </div>
+        </section>
         <section class="set-card has-save">
             <div class="set-head"><h3 data-i18n="settings.schedule">Scheduled reboot</h3></div>
             <div class="set-fields">
@@ -95,45 +152,32 @@
                 <button class="layui-btn layui-btn-sm" id="btn-schedule" type="button" data-i18n="settings.save">Save</button>
             </div>
         </section>
-        <div class="set-stack">
-            <section class="set-card">
-                <div class="set-head"><h3 data-i18n="settings.language">Language</h3></div>
-                <div class="set-langs" id="langs">
-                    <button type="button" data-lang="zh-CN">简体中文</button>
-                    <button type="button" data-lang="zh-TW">繁體中文</button>
-                    <button type="button" data-lang="en">English</button>
-                    <button type="button" data-lang="kk">Қазақша</button>
+        <section class="set-card">
+            <div class="set-head"><h3 data-i18n="system.backupTitle">Configuration</h3></div>
+            <div class="set-fields">
+                <label data-i18n="system.export">Export</label>
+                <div class="set-actions"><button class="layui-btn layui-btn-primary layui-btn-sm" id="btn-export" type="button" data-i18n="system.export">Export</button></div>
+                <label for="import-file" data-i18n="system.import">Import</label>
+                <div class="set-file">
+                    <input id="import-file" type="file" accept="application/json,.json">
+                    <button class="layui-btn layui-btn-sm" id="btn-import" type="button" data-i18n="system.import">Import</button>
                 </div>
-            </section>
-            <section class="set-card has-save" id="sys-account">
-                <div class="set-head"><h3 data-i18n="system.account">Account</h3></div>
-                <div class="set-fields">
-                    <label for="sys-user" data-i18n="system.username">Username</label>
-                    <input id="sys-user" type="text" maxlength="32" autocomplete="username" style="height:34px;width:100%;box-sizing:border-box;border:1px solid #dcdfe6;border-radius:3px;padding:0 8px;">
-                    <label for="sys-pass" data-i18n="password.old">Current password</label>
-                    <input id="sys-pass" type="password" maxlength="128" autocomplete="current-password" style="height:34px;width:100%;box-sizing:border-box;border:1px solid #dcdfe6;border-radius:3px;padding:0 8px;">
+                <label data-i18n="system.factory">Factory reset</label>
+                <div class="set-actions"><button class="layui-btn layui-btn-danger layui-btn-sm" id="btn-factory" type="button" data-i18n="system.factory">Factory reset</button></div>
+            </div>
+        </section>
+        <section class="set-card">
+            <div class="set-head"><h3 data-i18n="system.upgradeTitle">Upgrade</h3></div>
+            <div class="set-fields">
+                <label for="upgrade-file" data-i18n="system.upgrade">Upgrade</label>
+                <div class="set-file">
+                    <input id="upgrade-file" type="file">
+                    <button class="layui-btn layui-btn-sm" id="btn-upgrade" type="button" data-i18n="system.upgrade">Upgrade</button>
                 </div>
-                <div class="set-foot">
-                    <button class="layui-btn layui-btn-sm" id="btn-user" type="button" data-i18n="settings.save">Save</button>
-                </div>
-            </section>
-            <section class="set-card">
-                <div class="set-head"><h3 data-i18n="settings.features">Features</h3></div>
-                <div class="set-line">
-                    <span>ADB</span>
-                    <label class="set-toggle"><input id="adb-on" type="checkbox"><i></i></label>
-                </div>
-                <div class="set-line">
-                    <span data-i18n="system.wan">WAN access</span>
-                    <label class="set-toggle"><input id="wan-on" type="checkbox"><i></i></label>
-                </div>
-                <div class="set-line">
-                    <span data-i18n="system.ssh">SSH</span>
-                    <label class="set-toggle"><input id="ssh-on" type="checkbox"><i></i></label>
-                </div>
-            </section>
-            <section class="set-card">
-                <div class="set-head"><h3 data-i18n="settings.library">Scheme library</h3></div>
+            </div>
+        </section>
+        <section class="set-card">
+            <div class="set-head"><h3 data-i18n="settings.library">Scheme library</h3></div>
                 <div class="set-lib">
                     <div><b data-i18n="settings.radio">Modem schemes</b><span id="radio-ver">V1.0</span></div>
                     <input id="radio-file" type="file" accept=".zip,application/zip">
@@ -145,7 +189,6 @@
                     <button class="layui-btn layui-btn-sm" id="imei-upload" type="button" data-i18n="settings.upload">Upload</button>
                 </div>
             </section>
-        </div>
     </div>
 </div>
 <script src="/layuimini/lib/layui-v2.5.5/layui.js"></script>
@@ -359,9 +402,176 @@
             button.textContent = previous;
         }
     };
+    function session(data) {
+        if (data && data.error === "error.session") { window.top.location.href = "/login"; return true; }
+        return false;
+    }
+    var zoneReady = false;
+    function paintTime(data, full) {
+        document.getElementById("clock").textContent = data.time || "";
+        document.getElementById("sync").textContent = I18n.t(data.syncing ? "system.syncing" : "system.notSyncing");
+        if (!full || zoneReady) return;
+        var select = document.getElementById("zone");
+        var zones = data.zones || [];
+        if (data.timezone && zones.indexOf(data.timezone) < 0) zones.push(data.timezone);
+        zones.forEach(function (name) {
+            var option = document.createElement("option");
+            option.value = name;
+            option.textContent = name;
+            select.appendChild(option);
+        });
+        if (data.timezone) select.value = data.timezone;
+        zoneReady = true;
+    }
+    async function loadTime(full) {
+        var response = await fetch("/api/system/time", { credentials: "same-origin" });
+        var data = await response.json();
+        if (session(data)) return;
+        if (data.error) { if (full) toast(explain(data), false); return; }
+        paintTime(data, full);
+    }
+    async function busy(button, label, job) {
+        button.disabled = true;
+        var previous = button.textContent;
+        button.textContent = label;
+        try { await job(); }
+        finally { button.disabled = false; button.textContent = previous; }
+    }
+    document.getElementById("btn-zone").onclick = function () {
+        var button = this;
+        var zone = document.getElementById("zone").value;
+        busy(button, I18n.t("settings.saving"), async function () {
+            var response = await fetch("/api/system/timezone", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ timezone: zone })
+            });
+            var data = await response.json();
+            if (session(data)) return;
+            if (data.error) toast(explain(data), false);
+            else toast(I18n.t("settings.saved"), true);
+        });
+    };
+    document.getElementById("btn-clock").onclick = function () {
+        var button = this;
+        busy(button, I18n.t("system.calibrating"), async function () {
+            var response = await fetch("/api/system/time", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ timestamp: Date.now() })
+            });
+            var data = await response.json();
+            if (session(data)) return;
+            if (data.error) { toast(explain(data), false); return; }
+            toast(I18n.t("settings.saved"), true);
+            zoneReady = true;
+            loadTime(false);
+        });
+    };
+    document.getElementById("btn-export").onclick = function () {
+        var button = this;
+        busy(button, I18n.t("system.exporting"), async function () {
+            var response = await fetch("/api/system/backup", { credentials: "same-origin" });
+            var text = await response.text();
+            var data = {};
+            try { data = JSON.parse(text); } catch (err) { toast(I18n.t("error.system.json"), false); return; }
+            if (session(data)) return;
+            if (data.error) { toast(explain(data), false); return; }
+            var link = document.createElement("a");
+            link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+            link.download = "mifipanel-backup.json";
+            link.click();
+            setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+        });
+    };
+    document.getElementById("btn-import").onclick = function () {
+        var input = document.getElementById("import-file");
+        var file = input.files && input.files[0];
+        if (!file) { toast(I18n.t("error.system.file"), false); return; }
+        if (file.size > 2 * 1024 * 1024) { toast(I18n.t("error.system.size"), false); return; }
+        var button = this;
+        ask(I18n.t("system.importAsk"), function () {
+            busy(button, I18n.t("system.importing"), async function () {
+                var text = await file.text();
+                var response = await fetch("/api/system/restore", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json" },
+                    body: text
+                });
+                var data = await response.json();
+                if (session(data)) return;
+                if (data.error) { toast(explain(data), false); return; }
+                toast(I18n.t("system.upgraded"), true);
+                window.top.location.href = "/login";
+            });
+        });
+    };
+    document.getElementById("btn-factory").onclick = function () {
+        var button = this;
+        ask(I18n.t("system.factoryAsk"), function () {
+            busy(button, I18n.t("system.factorying"), async function () {
+                var response = await fetch("/api/system/factory", { method: "POST", credentials: "same-origin" });
+                var data = await response.json();
+                if (session(data)) return;
+                if (data.error) { toast(explain(data), false); return; }
+                toast(I18n.t("system.upgraded"), true);
+                window.top.location.href = "/login";
+            });
+        });
+    };
+    document.getElementById("btn-upgrade").onclick = function () {
+        var input = document.getElementById("upgrade-file");
+        var file = input.files && input.files[0];
+        if (!file) { toast(I18n.t("error.system.file"), false); return; }
+        if (file.size > 32 * 1024 * 1024) { toast(I18n.t("error.system.size"), false); return; }
+        var button = this;
+        ask(I18n.t("system.upgradeAsk"), function () {
+            busy(button, I18n.t("system.upgrading"), async function () {
+                var response = await fetch("/api/system/upgrade", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/octet-stream" },
+                    body: file
+                });
+                var data = await response.json();
+                if (session(data)) return;
+                if (data.error) { toast(explain(data), false); return; }
+                input.value = "";
+                toast(I18n.t("system.upgraded"), true);
+                setTimeout(function () { window.top.location.reload(); }, 8000);
+            });
+        });
+    };
+    var packing = false;
+    function packCards() {
+        if (packing) return;
+        var grid = document.querySelector(".set-grid");
+        if (!grid) return;
+        packing = true;
+        var styles = getComputedStyle(grid);
+        var row = parseFloat(styles.getPropertyValue("grid-auto-rows")) || 4;
+        var gap = parseFloat(styles.getPropertyValue("row-gap")) || 12;
+        grid.querySelectorAll(".set-card").forEach(function (card) {
+            var span = Math.ceil((card.getBoundingClientRect().height + gap) / (row + gap));
+            var next = "span " + Math.max(span, 1);
+            if (card.style.gridRowEnd !== next) card.style.gridRowEnd = next;
+        });
+        packing = false;
+    }
+    packCards();
+    window.addEventListener("resize", packCards);
+    if (window.ResizeObserver) {
+        var packObserver = new ResizeObserver(packCards);
+        document.querySelectorAll(".set-card").forEach(function (card) { packObserver.observe(card); });
+    }
     markLang();
     load();
     loadAccess();
+    loadTime(true);
+    setInterval(function () { loadTime(false); }, 5000);
 </script>
 </body>
 </html>

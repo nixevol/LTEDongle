@@ -26,7 +26,7 @@
     function fetchJson(lang) {
         try {
             var xhr = new XMLHttpRequest();
-            xhr.open("GET", "/i18n/locales/" + lang + ".json?v=18", false);
+            xhr.open("GET", "/i18n/locales/" + lang + ".json?v=19", false);
             xhr.send(null);
             if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) return JSON.parse(xhr.responseText);
         } catch (err) {}

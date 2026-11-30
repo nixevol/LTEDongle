@@ -61,12 +61,6 @@
       ]
     },
     {
-      "title": "nav.system",
-      "icon": "fa fa-desktop",
-      "href": "/Home/System",
-      "target": "_self"
-    },
-    {
       "title": "nav.settings",
       "icon": "fa fa-cog",
       "href": "/Home/Settings",

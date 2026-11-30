@@ -296,6 +296,7 @@
     "dns": "DNS",
     "dnsAuto": "自动",
     "ttl": "TTL",
+    "ttlTip": "默认0，如有需要可设置64减少共享热点识别风险",
     "schedule": "定时开关",
     "scheduleOff": "关闭时间",
     "scheduleOn": "开启时间",

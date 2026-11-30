@@ -5,12 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <title data-i18n="wifi.title">WiFi</title>
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
-    <link rel="stylesheet" href="/layuimini/css/public.css?v=4" media="all">
-    <script src="/i18n/i18n.js?v=18"></script>
+    <link rel="stylesheet" href="/layuimini/css/public.css?v=5" media="all">
+    <script src="/i18n/i18n.js?v=19"></script>
     <style>
         html, body { height: 100%; }
         body { overflow: hidden; background: #f2f2f2; }
-        .wifi-page { position: relative; box-sizing: border-box; height: calc(100vh - 30px); max-width: 100%; display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1.6fr) minmax(220px, 0.75fr); gap: 12px; align-items: stretch; background: transparent; border: 0; overflow: hidden; }
+        .wifi-page { position: relative; box-sizing: border-box; height: calc(100vh - 30px); max-width: 100%; display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1.6fr) minmax(240px, 0.85fr); gap: 12px; align-items: stretch; background: transparent; border: 0; overflow: hidden; }
+        .wifi-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
         .wifi-mask { position: absolute; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; padding: 28px; text-align: center; background: rgba(255,255,255,.72); color: #303133; }
         .wifi-mask p { max-width: 420px; margin: 0; font-size: 15px; line-height: 1.6; }
         .wifi-mask[hidden] { display: none !important; }
@@ -28,6 +29,9 @@
         .wifi-help { grid-column: 1 / -1; margin: 0; color: #606266; font-size: 12px; line-height: 1.5; }
         .wifi-help[hidden] { display: none !important; }
         .wifi-fields > label { color: #606266; white-space: nowrap; }
+        .wifi-mark { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; margin: 0 0 0 4px; padding: 0; border: 0; border-radius: 7px; background: #e8eef8; color: #2f7bff; font-size: 10px; line-height: 14px; font-weight: 700; vertical-align: 1px; cursor: pointer; }
+        .wifi-tip { display: none; position: absolute; left: 18px; top: -6px; z-index: 6; width: 220px; padding: 8px 10px; border-radius: 4px; background: #303133; color: #fff; font-size: 12px; font-weight: 400; line-height: 1.5; text-align: left; white-space: normal; box-shadow: 0 4px 14px rgba(15,35,70,.18); }
+        .wifi-mark:hover .wifi-tip, .wifi-mark.is-on .wifi-tip { display: block; }
         .wifi-fields input[type="text"], .wifi-fields input[type="password"], .wifi-fields input[type="number"], .wifi-fields select { height: 34px; width: 100%; min-width: 0; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; box-sizing: border-box; }
         .wifi-secret { position: relative; min-width: 0; }
         .wifi-secret input { height: 34px; width: 100%; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 58px 0 8px; box-sizing: border-box; }
@@ -50,12 +54,20 @@
         .wifi-toggle input:checked + i:before { transform: translateX(16px); }
         .wifi-toggle input:disabled + i { opacity: .55; }
         .btn-restart { height: 28px; line-height: 26px; padding: 0 12px; }
-        .wifi-lan, .wifi-schedule { margin-top: 14px; padding-top: 12px; border-top: 1px solid #eef0f3; }
-        .wifi-lan h4, .wifi-schedule h4 { grid-column: 1 / -1; margin: 0; font-size: 13px; color: #303133; }
+        .wifi-lan { margin-top: 14px; padding-top: 12px; border-top: 1px solid #eef0f3; }
+        .wifi-lan .wifi-fold-title { font-size: 13px; font-weight: 650; }
+        .wifi-lan .wifi-fold-head { min-height: 24px; }
+        .wifi-fold { flex: none; }
+        .wifi-fold-head { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
+        .wifi-fold-title { font-size: 15px; font-weight: 600; color: #303133; white-space: nowrap; }
+        .wifi-fold-btn { margin-left: auto; width: 28px; height: 28px; border: 0; background: transparent; color: #909399; cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+        .wifi-chevron { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-top: -4px; }
+        .wifi-fold.is-open .wifi-chevron { transform: rotate(-135deg); margin-top: 4px; }
+        .wifi-fold-body { margin-top: 12px; }
+        .wifi-fold-body[hidden] { display: none !important; }
+        .wifi-fold .wifi-foot { position: static; margin-top: 12px; }
         .wifi-switch-row { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
         .wifi-switch-row > span { color: #606266; white-space: nowrap; }
-        .wifi-pair { display: flex; gap: 8px; min-width: 0; }
-        .wifi-pair input { min-width: 0; flex: 1; }
         .wifi-state { grid-column: 1 / -1; margin: 0; color: #b45309; font-size: 13px; }
         .wifi-state[hidden] { display: none !important; }
         .icon-btn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
@@ -105,22 +117,36 @@
             .wifi-foot { position: static; }
         }
         @media (min-width: 901px) {
-            .wifi-card { position: relative; }
-            .wifi-foot { position: absolute; top: 12px; right: 14px; margin-top: 0; }
-            .wifi-head { padding-right: 96px; }
+            .wifi-col > .wifi-card:first-child { flex: 1; min-height: 0; }
+            .wifi-main { position: relative; }
+            .wifi-main > .wifi-foot { position: absolute; top: 12px; right: 14px; margin-top: 0; }
+            .wifi-main > .wifi-head { padding-right: 96px; }
         }
     </style>
 </head>
 <body>
 <div class="layuimini-container wifi-page">
-    <section class="wifi-card">
+    <section class="wifi-card wifi-main">
         <div class="wifi-head">
             <h3 data-i18n="wifi.title">WiFi</h3>
         </div>
         <div class="wifi-form" id="wifi-form">
             <div id="radios"></div>
-            <div class="wifi-fields wifi-lan">
-                <h4 data-i18n="wifi.lan">LAN</h4>
+            <div class="wifi-fields wifi-egress">
+                <label for="egress" data-i18n="wifi.egress">Egress</label>
+                <select id="egress">
+                    <option value="cellular" data-i18n="wifi.cellular">Cellular</option>
+                    <option value="auto" data-i18n="wifi.egressAuto">Auto</option>
+                    <option value="nic" data-i18n="wifi.nic">USB adapter</option>
+                </select>
+                <p class="wifi-help" id="nic-help" hidden data-i18n="wifi.nicHelp"></p>
+            </div>
+            <div class="wifi-lan wifi-fold" id="lan-fold">
+                <div class="wifi-fold-head" id="lan-head">
+                    <span class="wifi-fold-title" data-i18n="wifi.lan">LAN</span>
+                    <button class="wifi-fold-btn" type="button" tabindex="-1"><i class="wifi-chevron"></i></button>
+                </div>
+                <div class="wifi-fields wifi-fold-body" id="lan-body" hidden>
                 <label for="lan-gateway" data-i18n="wifi.gateway">Gateway</label>
                 <input id="lan-gateway" type="text" value="192.168.8.1">
                 <label for="lan-mask" data-i18n="wifi.mask">Mask</label>
@@ -136,33 +162,13 @@
                 <input id="lan-end" type="text" value="192.168.8.254">
                 <label for="max-sta" data-i18n="wifi.maxSta">Max clients</label>
                 <input id="max-sta" type="number" min="1" max="32" value="16">
-                <label for="dns1" data-i18n="wifi.dns">DNS</label>
-                <div class="wifi-pair">
-                    <input id="dns1" type="text" data-i18n-placeholder="wifi.dnsAuto" placeholder="Auto" autocomplete="off">
-                    <input id="dns2" type="text" data-i18n-placeholder="wifi.dnsAuto" placeholder="Auto" autocomplete="off">
-                </div>
-                <label for="ttl" data-i18n="wifi.ttl">TTL</label>
+                <label for="dns1">DNS1</label>
+                <input id="dns1" type="text" data-i18n-placeholder="wifi.dnsAuto" placeholder="Auto" autocomplete="off">
+                <label for="dns2">DNS2</label>
+                <input id="dns2" type="text" data-i18n-placeholder="wifi.dnsAuto" placeholder="Auto" autocomplete="off">
+                <label for="ttl"><span data-i18n="wifi.ttl">TTL</span><button type="button" class="wifi-mark" id="ttl-mark">?<span class="wifi-tip" data-i18n="wifi.ttlTip">默认0，如有需要可设置64减少共享热点识别风险</span></button></label>
                 <input id="ttl" type="number" min="0" max="255" inputmode="numeric">
-            </div>
-            <div class="wifi-fields wifi-schedule">
-                <div class="wifi-switch-row">
-                    <span data-i18n="wifi.schedule">Schedule</span>
-                    <label class="wifi-toggle"><input id="schedule-enabled" type="checkbox"><i></i></label>
                 </div>
-                <label for="schedule-off" data-i18n="wifi.scheduleOff">Off</label>
-                <input id="schedule-off" type="text" maxlength="5" data-i18n-placeholder="wifi.timePh" placeholder="HH:MM" autocomplete="off">
-                <label for="schedule-on" data-i18n="wifi.scheduleOn">On</label>
-                <input id="schedule-on" type="text" maxlength="5" data-i18n-placeholder="wifi.timePh" placeholder="HH:MM" autocomplete="off">
-                <p class="wifi-state" id="schedule-state" hidden></p>
-            </div>
-            <div class="wifi-fields wifi-egress">
-                <label for="egress" data-i18n="wifi.egress">Egress</label>
-                <select id="egress">
-                    <option value="cellular" data-i18n="wifi.cellular">Cellular</option>
-                    <option value="auto" data-i18n="wifi.egressAuto">Auto</option>
-                    <option value="nic" data-i18n="wifi.nic">USB adapter</option>
-                </select>
-                <p class="wifi-help" id="nic-help" hidden data-i18n="wifi.nicHelp"></p>
             </div>
         </div>
         <div class="wifi-foot">
@@ -173,6 +179,7 @@
         <h3 data-i18n="wifi.clients">Clients</h3>
         <div class="wifi-scroll"><table class="wifi-table" id="clients"></table></div>
     </section>
+    <div class="wifi-col">
     <section class="wifi-card">
         <div class="wifi-tabs">
             <button class="wifi-tab is-on" type="button" data-tab="acl" data-i18n="wifi.acl">Access</button>
@@ -201,6 +208,26 @@
             </div>
         </div>
     </section>
+    <section class="wifi-card wifi-fold" id="schedule-card">
+        <div class="wifi-fold-head" id="schedule-fold">
+            <span class="wifi-fold-title" data-i18n="wifi.schedule">Schedule</span>
+            <label class="wifi-toggle"><input id="schedule-enabled" type="checkbox"><i></i></label>
+            <button class="wifi-fold-btn" type="button" tabindex="-1"><i class="wifi-chevron"></i></button>
+        </div>
+        <p class="wifi-state" id="schedule-state" hidden></p>
+        <div class="wifi-fold-body" id="schedule-body" hidden>
+            <div class="wifi-fields">
+                <label for="schedule-off" data-i18n="wifi.scheduleOff">Off</label>
+                <input id="schedule-off" type="text" maxlength="5" data-i18n-placeholder="wifi.timePh" placeholder="HH:MM" autocomplete="off">
+                <label for="schedule-on" data-i18n="wifi.scheduleOn">On</label>
+                <input id="schedule-on" type="text" maxlength="5" data-i18n-placeholder="wifi.timePh" placeholder="HH:MM" autocomplete="off">
+            </div>
+            <div class="wifi-foot">
+                <button class="layui-btn layui-btn-sm wifi-apply" id="schedule-apply" type="button" data-i18n="wifi.save">Apply</button>
+            </div>
+        </div>
+    </section>
+    </div>
     <div class="wifi-dialog" id="limit-dialog" hidden>
         <div class="wifi-dialog-card">
             <div class="wifi-dialog-head"><h3 data-i18n="wifi.limitTitle">Speed limit</h3></div>
@@ -387,6 +414,7 @@
         var unsupported = data.supported === false;
         document.getElementById("wifi-mask").hidden = !unsupported;
         document.getElementById("btn-save").disabled = unsupported;
+        document.getElementById("schedule-apply").disabled = unsupported;
         document.getElementById("egress").value = data.egress || "cellular";
         document.getElementById("nic-help").hidden = document.getElementById("egress").value !== "nic";
         document.getElementById("lan-gateway").value = data.gateway || "192.168.8.1";
@@ -537,7 +565,16 @@
         document.getElementById("confirm-text").textContent = message;
         document.getElementById("confirm-dialog").hidden = false;
     }
+    var scheduleFoldSet = false;
+    function setScheduleFold(open) {
+        document.getElementById("schedule-card").classList.toggle("is-open", open);
+        document.getElementById("schedule-body").hidden = !open;
+    }
     function syncSchedule(data) {
+        if (!scheduleFoldSet) {
+            scheduleFoldSet = true;
+            setScheduleFold(!!data.schedule_enabled || !!data.scheduled_off);
+        }
         var el = document.getElementById("schedule-state");
         if (!el) return;
         el.hidden = !data.scheduled_off;
@@ -638,6 +675,7 @@
         var previous = button.textContent;
         button.disabled = true;
         document.getElementById("btn-save").disabled = true;
+        document.getElementById("schedule-apply").disabled = true;
         restartButtons().forEach(function (item) { item.disabled = true; });
         button.textContent = pending;
         switchesLocked(true);
@@ -654,6 +692,7 @@
             button.textContent = previous;
             button.disabled = false;
             document.getElementById("btn-save").disabled = false;
+            document.getElementById("schedule-apply").disabled = false;
             restartButtons().forEach(function (item) { item.disabled = false; });
             switchesLocked(false);
             busy = false;
@@ -675,6 +714,26 @@
         return data;
     }
     document.getElementById("btn-save").onclick = function () { applyForm(); };
+    document.getElementById("schedule-apply").onclick = function () { applyForm(); };
+    document.getElementById("schedule-fold").addEventListener("click", function (event) {
+        if (event.target.closest(".wifi-toggle")) return;
+        setScheduleFold(!document.getElementById("schedule-card").classList.contains("is-open"));
+    });
+    document.getElementById("lan-head").addEventListener("click", function () {
+        var box = document.getElementById("lan-fold");
+        var open = !box.classList.contains("is-open");
+        box.classList.toggle("is-open", open);
+        document.getElementById("lan-body").hidden = !open;
+    });
+    var ttlMark = document.getElementById("ttl-mark");
+    ttlMark.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        ttlMark.classList.toggle("is-on");
+    });
+    document.addEventListener("click", function (event) {
+        if (!ttlMark.contains(event.target)) ttlMark.classList.remove("is-on");
+    });
     function applyForm() {
         runAp(document.getElementById("btn-save"), I18n.t("wifi.saving"), I18n.t("wifi.applied"), function () {
             return fetch("/Home/Wifi/Save", {

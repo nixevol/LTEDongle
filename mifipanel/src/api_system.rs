@@ -12,7 +12,6 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use std::sync::Arc;
 
-const SYSTEM_PAGE: &str = include_str!("pages/system.html");
 const SETUP_PAGE: &str = include_str!("pages/setup.html");
 
 pub fn routes() -> Router<Arc<AppState>> {
@@ -66,7 +65,7 @@ async fn system_page(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Re
     if crate::classic::require(&app, &headers).is_err() {
         return crate::classic::expired();
     }
-    crate::classic::render(SYSTEM_PAGE, &[], &[])
+    crate::classic::redirect("/Home/Settings")
 }
 
 async fn setup_page(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {

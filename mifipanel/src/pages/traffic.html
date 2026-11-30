@@ -5,17 +5,22 @@
     <title data-i18n="traffic.title">Traffic</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
-    <link rel="stylesheet" href="/layuimini/css/public.css?v=4" media="all">
+    <link rel="stylesheet" href="/layuimini/css/public.css?v=5" media="all">
     <script src="/i18n/i18n.js?v=18"></script>
     <style>
         html, body { height: 100%; background: #f2f2f2; }
         body { margin: 0; overflow: auto; }
         .tr-page { box-sizing: border-box; min-height: 100%; padding: 4px 4px 16px; }
-        .tr-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 8px 2px; background: #f2f2f2; }
-        .tr-top h3 { margin: 0; font-size: 16px; color: #303133; }
-        .tr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+        .tr-board { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; }
+        .tr-side { display: flex; flex: 0 0 auto; align-items: stretch; gap: 12px; max-width: 100%; }
+        .tr-stats { display: flex; flex-direction: column; gap: 12px; width: 232px; flex: none; }
+        .tr-stats > .tr-card { height: 136px; box-sizing: border-box; overflow: hidden; }
+        .tr-quota { width: 292px; height: 284px; flex: none; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; }
+        .tr-quota .tr-fields { flex: 1; min-height: 0; overflow: auto; row-gap: 8px; }
+        .tr-quota .tr-head { margin-bottom: 8px; }
+        .tr-chart-card { flex: 1 1 420px; min-width: min(100%, 320px); display: flex; flex-direction: column; }
+        .tr-months { margin-top: 12px; }
         .tr-card { position: relative; background: #fff; border: 1px solid #c0c6d0; border-radius: 4px; padding: 12px 14px 14px; box-shadow: 0 1px 4px rgba(15,35,70,.06); min-width: 0; }
-        .tr-wide { grid-column: 1 / -1; }
         .tr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 10px; }
         .tr-head h3 { margin: 0; font-size: 15px; color: #303133; }
         .tr-num { margin: 0; font-size: 28px; font-weight: 650; color: #303133; line-height: 1.2; overflow-wrap: anywhere; }
@@ -25,7 +30,7 @@
         .tr-bar i { display: block; height: 100%; width: 0; background: #2f7bff; }
         .tr-bar i.over { background: #c45656; }
         .tr-remain { margin: 6px 0 0; color: #606266; font-size: 13px; }
-        #chart { width: 100%; height: 280px; }
+        #chart { width: 100%; height: 240px; flex: 1 1 auto; min-height: 220px; }
         .month-list { max-height: 240px; overflow: auto; }
         .month-list div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid #f2f4f7; }
         .month-list span { color: #606266; flex: none; }
@@ -53,7 +58,9 @@
             .tr-card.has-save .tr-head { padding-right: 88px; }
         }
         @media (max-width: 640px) {
-            .tr-grid { grid-template-columns: 1fr; }
+            .tr-side { flex-direction: column; width: 100%; }
+            .tr-stats, .tr-quota { width: 100%; height: auto; overflow: visible; }
+            .tr-stats > .tr-card { height: 128px; }
             .tr-foot .layui-btn, .tr-head .layui-btn { width: auto; }
             #chart { height: 220px; }
         }
@@ -61,37 +68,29 @@
 </head>
 <body>
 <div class="tr-page">
-    <div class="tr-top">
-        <h3 data-i18n="traffic.title">Traffic</h3>
-    </div>
-    <div class="tr-grid">
-        <section class="tr-card">
-            <div class="tr-head"><h3 data-i18n="traffic.today">Today</h3></div>
-            <p class="tr-num" id="today-total">-</p>
-            <div class="tr-sub">
-                <span><span data-i18n="traffic.up">Up</span> <b id="today-up">-</b></span>
-                <span><span data-i18n="traffic.down">Down</span> <b id="today-down">-</b></span>
+    <div class="tr-board">
+        <div class="tr-side">
+            <div class="tr-stats">
+                <section class="tr-card">
+                    <div class="tr-head"><h3 data-i18n="traffic.today">Today</h3></div>
+                    <p class="tr-num" id="today-total">-</p>
+                    <div class="tr-sub">
+                        <span><span data-i18n="traffic.up">Up</span> <b id="today-up">-</b></span>
+                        <span><span data-i18n="traffic.down">Down</span> <b id="today-down">-</b></span>
+                    </div>
+                    <p class="tr-remain" id="pending" hidden></p>
+                </section>
+                <section class="tr-card">
+                    <div class="tr-head">
+                        <h3 data-i18n="traffic.cycle">This period</h3>
+                        <button class="layui-btn layui-btn-primary layui-btn-sm" id="btn-cal" type="button" data-i18n="traffic.calibrate">Calibrate</button>
+                    </div>
+                    <p class="tr-num" id="cycle-used">-</p>
+                    <div class="tr-bar" id="bar-wrap" hidden><i id="bar"></i></div>
+                    <p class="tr-remain" id="remain" hidden></p>
+                </section>
             </div>
-            <p class="tr-remain" id="pending" hidden></p>
-        </section>
-        <section class="tr-card">
-            <div class="tr-head">
-                <h3 data-i18n="traffic.cycle">This period</h3>
-                <button class="layui-btn layui-btn-primary layui-btn-sm" id="btn-cal" type="button" data-i18n="traffic.calibrate">Calibrate</button>
-            </div>
-            <p class="tr-num" id="cycle-used">-</p>
-            <div class="tr-bar" id="bar-wrap" hidden><i id="bar"></i></div>
-            <p class="tr-remain" id="remain" hidden></p>
-        </section>
-        <section class="tr-card tr-wide">
-            <div class="tr-head"><h3 data-i18n="traffic.chart">Last 30 days</h3></div>
-            <div id="chart"></div>
-        </section>
-        <section class="tr-card tr-wide">
-            <div class="tr-head"><h3 data-i18n="traffic.months">By month</h3></div>
-            <div class="month-list" id="months"></div>
-        </section>
-        <section class="tr-card tr-wide has-save">
+            <section class="tr-card tr-quota has-save">
             <div class="tr-head"><h3 data-i18n="traffic.quota">Quota</h3></div>
             <div class="tr-fields">
                 <div class="tr-line">
@@ -119,7 +118,16 @@
                 <button class="layui-btn layui-btn-sm" id="q-save" type="button" data-i18n="traffic.save">Save</button>
             </div>
         </section>
+        </div>
+        <section class="tr-card tr-chart-card">
+            <div class="tr-head"><h3 data-i18n="traffic.chart">Last 30 days</h3></div>
+            <div id="chart"></div>
+        </section>
     </div>
+    <section class="tr-card tr-months">
+        <div class="tr-head"><h3 data-i18n="traffic.months">By month</h3></div>
+        <div class="month-list" id="months"></div>
+    </section>
 </div>
 <script src="/layuimini/js/echarts.min.js"></script>
 <script src="/layuimini/lib/layui-v2.5.5/layui.js"></script>
@@ -310,6 +318,7 @@
         });
     };
     window.addEventListener("resize", function () { if (chart) chart.resize(); });
+    if (chart && window.ResizeObserver) new ResizeObserver(function () { chart.resize(); }).observe(document.getElementById("chart"));
     load();
 </script>
 </body>

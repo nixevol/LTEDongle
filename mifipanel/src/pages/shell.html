@@ -189,7 +189,7 @@ layui.use(['jquery', 'layer', 'miniAdmin'], function () {
     });
     fetch("/Home/Language", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang: I18n.lang }) }).catch(function () {});
     var options = {
-            iniUrl: "/Home/Menu?v=8",// 初始化接口
+            iniUrl: "/Home/Menu?v=9",// 初始化接口
             clearUrl: "/layuimini/api/clear.json", // 缓存清理接口
             urlHashLocation: true,      // 是否打开hash定位
             bgColorDefault: false,      // 主题默认配置

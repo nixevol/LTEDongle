@@ -296,6 +296,7 @@
     "dns": "DNS",
     "dnsAuto": "自動",
     "ttl": "TTL",
+    "ttlTip": "預設 0，如有需要可設定 64，減少共享熱點被識別的風險",
     "schedule": "定時開關",
     "scheduleOff": "關閉時間",
     "scheduleOn": "開啟時間",

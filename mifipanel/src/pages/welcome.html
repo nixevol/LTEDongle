@@ -12,7 +12,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
     <link rel="stylesheet" href="/layuimini/lib/font-awesome-4.7.0/css/font-awesome.min.css" media="all">
-    <link rel="stylesheet" href="/layuimini/css/public.css?v=4" media="all">
+    <link rel="stylesheet" href="/layuimini/css/public.css?v=5" media="all">
     <script src="/i18n/i18n.js?v=18"></script>
     <style>
         .layui-top-box {
@@ -123,10 +123,6 @@
                     <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btn-pin" data-i18n="cell.pinButton" disabled>PIN</button>
                 </div>
             </div>
-            <div class="air-line">
-                <span data-i18n="cell.airplane">Airplane mode</span>
-                <label class="air-toggle"><input id="air-on" type="checkbox"><i></i></label>
-            </div>
             <div class="sim-meta">
                 <div><span data-i18n="cell.operator">Operator</span><b id="sim-operator">-</b><em id="sim-reg" class="reg-tag reg-idle"></em></div>
                 <div><span data-i18n="cell.data">Data</span><b id="sim-data">-</b></div>
@@ -136,6 +132,10 @@
                 <span data-i18n="cell.access">Serving cell</span>
                 <b id="sim-rat">-</b>
                 <b id="sim-band">-</b>
+                <span class="air-line">
+                    <span data-i18n="cell.airplane">Airplane mode</span>
+                    <label class="air-toggle"><input id="air-on" type="checkbox"><i></i></label>
+                </span>
             </div>
             <div class="sim-grid" id="sim-grid"></div>
             <div class="sim-sub" data-i18n="cell.neighbors">Neighbors</div>
@@ -172,8 +172,8 @@
         .card-actions button[hidden] { display: none !important; }
         .card-actions button:disabled { opacity: .45; cursor: default; }
         .sim-card .card-head { flex-wrap: wrap; }
-        .air-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: nowrap; min-height: 32px; margin: 2px 0 8px; }
-        .air-line > span { color: #606266; white-space: nowrap; }
+        .air-line { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }
+        .air-line > span { color: #606266; }
         .air-toggle { position: relative; display: inline-flex; flex: none; cursor: pointer; }
         .air-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
         .air-toggle i { width: 36px; height: 20px; border-radius: 10px; background: #dcdfe6; position: relative; display: block; }
@@ -221,7 +221,7 @@
         .sim-meta div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; line-height: 22px; }
         .sim-meta span { color: #909399; }
         .sim-meta b { font-weight: 600; color: #303133; overflow-wrap: anywhere; }
-        .sim-access-head { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; color: #606266; font-size: 13px; }
+        .sim-access-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px; color: #606266; font-size: 13px; }
         .sim-access-head b { background: #eef4ff; color: #2f7bff; border-radius: 3px; padding: 1px 8px; font-size: 12px; font-weight: 650; }
         .sim-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
         .sim-grid div { background: #f6f8fb; border-radius: 4px; padding: 6px 8px; min-width: 0; }

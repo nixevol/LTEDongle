@@ -296,6 +296,7 @@
     "dns": "DNS",
     "dnsAuto": "Auto",
     "ttl": "TTL",
+    "ttlTip": "Default is 0. Set 64 to lower the chance shared-hotspot traffic is recognized.",
     "schedule": "Schedule",
     "scheduleOff": "Off time",
     "scheduleOn": "On time",

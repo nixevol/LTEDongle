@@ -82,6 +82,17 @@ body {
     margin-left: 210px;
 }
 
+/* 宽屏上表单卡片不拉满整页，输入框才不会变得很长。短信列表、流量这些表格页没有这层表单，仍按页面宽度排。 */
+.layuimini-container:has(.layuimini-form) {
+    max-width: 640px;
+}
+
+.layuimini-form .layui-input,
+.layuimini-form .layui-textarea,
+.layuimini-form .wifi-secret {
+    max-width: 360px;
+}
+
 .table-search-fieldset .layui-form-label {
     width: auto;
     min-width: 72px;

@@ -5,10 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <title data-i18n="imei.title">IMEI</title>
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
-    <link rel="stylesheet" href="/layuimini/css/public.css?v=4" media="all">
+    <link rel="stylesheet" href="/layuimini/css/public.css?v=5" media="all">
     <script src="/i18n/i18n.js?v=18"></script>
     <style>
         .imei-page { padding: 8px 4px 18px; }
+        .imei-page > .imei-card:first-of-type { width: fit-content; max-width: 100%; }
+        .imei-list { max-width: 720px; }
         .imei-card { background: #fff; border: 1px solid #c0c6d0; border-radius: 4px; padding: 12px 14px 14px; box-shadow: 0 1px 4px rgba(15,35,70,.06); }
         .imei-card h3 { margin: 0; font-size: 15px; color: #303133; font-weight: 650; }
         .imei-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
@@ -17,7 +19,7 @@
         .imei-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
         .imei-card-actions button.is-busy { cursor: wait; opacity: 0.72; }
         .imei-split { display: flex; align-items: stretch; gap: 28px; margin-top: 4px; }
-        .imei-current { flex: 1 1 auto; min-width: 0; }
+        .imei-current { flex: 0 0 auto; min-width: 640px; }
         .imei-auto {
             flex: 0 1 420px;
             width: 420px;
@@ -28,7 +30,7 @@
             padding-left: 22px;
             border-left: 1px solid #e4e7ed;
         }
-        .imei-now { margin-top: 10px; font-size: 28px; line-height: 1.2; letter-spacing: 1px; font-weight: 650; color: #1f2d3d; overflow-wrap: anywhere; }
+        .imei-now { margin-top: 10px; font-size: 28px; line-height: 1.2; letter-spacing: 1px; font-weight: 650; color: #1f2d3d; white-space: nowrap; }
         .imei-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; row-gap: 10px; align-items: center; margin-top: 12px; }
         .imei-fields > span, .imei-fields > label { color: #606266; white-space: nowrap; }
         .imei-fields > b { color: #303133; font-weight: 650; letter-spacing: 0.3px; }
@@ -50,7 +52,9 @@
         table.imei-table tr.is-current td { background: #e8f6ee; color: #137333; font-weight: 650; }
         .bad { color: #c45656; }
         .ok { color: #137333; }
-        @media (max-width: 860px) {
+        @media (max-width: 1140px) {
+            .imei-page > .imei-card:first-of-type { width: auto; }
+            .imei-current { min-width: 0; }
             .imei-split { flex-direction: column; gap: 16px; }
             .imei-auto { flex: none; width: auto; height: auto; margin-left: 0; padding-left: 0; border-left: 0; padding-top: 14px; border-top: 1px solid #e4e7ed; }
         }
