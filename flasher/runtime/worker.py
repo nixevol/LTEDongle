@@ -145,7 +145,10 @@ def identify_only():
         conninfo = app.doconnect(0) or {}
         mode = conninfo.get("mode")
         if mode == "error":
-            fail("设备已拔出")
+            if not getattr(app.cdc, "connected", False):
+                fail("设备已拔出")
+            # 口还在，芯片却不答话：多半是上一次操作停在半路。只有重新上电进 9008 才能恢复。
+            fail("设备没有回应，请拔出并按住复位键后重新插入")
         if mode != "sahara":
             return "", ""
         try:
@@ -172,7 +175,7 @@ def connect():
     import edl
     fill_edl_args(edl.args)
 
-    last = "Firehose 没有连上"
+    last = "设备没有回应，请拔出并按住复位键后重新插入"
     saved = {"serial": "", "chip": ""}
     for skip in (False, True):
         edl.args["--skipstorageinit"] = skip
@@ -192,7 +195,7 @@ def connect():
                 app.cdc.close()
             except Exception:
                 pass
-        last = "Firehose 没有连上"
+        last = "设备没有回应，请拔出并按住复位键后重新插入"
     fail(last)
 
 
@@ -380,6 +383,48 @@ def write_file(app, start, path):
         fail(f"写入 {os.path.basename(path)} 失败")
 
 
+def backup_to(app, dest, full, skip_efs, sectors, last_percent):
+    # 备份校准分区，需要时再备份整盘。进度走到 last_percent 为止，后面留给调用的人。
+    if skip_efs and not full:
+        fail("没有要备份的内容")
+    if not skip_efs and not BACKUPS:
+        fail("型号配置没有备份分区")
+    os.makedirs(dest, exist_ok=True)
+    emit("STATUS", "正在备份整盘" if full and skip_efs else "备份中")
+    efs_span = 0 if skip_efs else (last_percent * 6 // 10 if full else last_percent)
+    if not skip_efs:
+        for index, (name, _lba, _size) in enumerate(BACKUPS):
+            emit("PROGRESS", str(int(index * efs_span / max(len(BACKUPS), 1))))
+            read_part(app, name, os.path.join(dest, name + ".bin"))
+    if full:
+        emit("STATUS", "正在备份整盘")
+        target = os.path.join(dest, "emmc.bin")
+        chunk = 32768
+        sector_bytes = int(app.fh.firehose.cfg.SECTOR_SIZE_IN_BYTES)
+        total_bytes = sectors * sector_bytes
+        with open(target, "wb") as out:
+            done = 0
+            while done < sectors:
+                count = min(chunk, sectors - done)
+                part = os.path.join(dest, f".chunk-{done}.bin")
+                if not app.fh.firehose.cmd_read(
+                    0, done, count, part, False,
+                    progress_base=done * sector_bytes,
+                    progress_total=total_bytes,
+                ):
+                    fail("整盘读取失败")
+                with open(part, "rb") as src:
+                    out.write(src.read())
+                os.remove(part)
+                done += count
+                percent = efs_span + int(done * (last_percent - efs_span) / sectors)
+                emit("PROGRESS", str(min(max(last_percent - 1, 0), percent)))
+        expected = sectors * 512
+        if os.path.getsize(target) != expected:
+            fail("整盘大小不完整")
+    emit("PROGRESS", str(last_percent))
+
+
 def main():
     if len(sys.argv) < 2:
         fail("缺少命令")
@@ -388,6 +433,7 @@ def main():
     dest = ""
     full = False
     skip_efs = False
+    backup_first = False
     profile = ""
     chip_arg = ""
     args = sys.argv[2:]
@@ -415,6 +461,11 @@ def main():
             continue
         if args[i] == "--no-efs":
             skip_efs = True
+            i += 1
+            continue
+        if args[i] == "--backup":
+            # 刷入前先在同一次连接里备份。备份完再另起一次连接去刷，芯片不一定还肯答话。
+            backup_first = True
             i += 1
             continue
         i += 1
@@ -448,46 +499,21 @@ def main():
     if command == "backup":
         if not dest:
             fail("没有备份目录")
-        if skip_efs and not full:
-            fail("没有要备份的内容")
-        if not skip_efs and not BACKUPS:
-            fail("型号配置没有备份分区")
-        os.makedirs(dest, exist_ok=True)
-        if not skip_efs:
-            span = 60 if full else 80
-            for index, (name, _lba, _size) in enumerate(BACKUPS):
-                emit("PROGRESS", str(int(index * span / max(len(BACKUPS), 1))))
-                read_part(app, name, os.path.join(dest, name + ".bin"))
-        if full:
-            emit("STATUS", "正在备份整盘")
-            target = os.path.join(dest, "emmc.bin")
-            chunk = 32768
-            sector_bytes = int(app.fh.firehose.cfg.SECTOR_SIZE_IN_BYTES)
-            total_bytes = sectors * sector_bytes
-            with open(target, "wb") as out:
-                done = 0
-                while done < sectors:
-                    count = min(chunk, sectors - done)
-                    part = os.path.join(dest, f".chunk-{done}.bin")
-                    if not app.fh.firehose.cmd_read(
-                        0, done, count, part, False,
-                        progress_base=done * sector_bytes,
-                        progress_total=total_bytes,
-                    ):
-                        fail("整盘读取失败")
-                    with open(part, "rb") as src:
-                        out.write(src.read())
-                    os.remove(part)
-                    done += count
-                    emit("PROGRESS", str(min(99, int(done * 100 / sectors))))
-            expected = sectors * 512
-            if os.path.getsize(target) != expected:
-                fail("整盘大小不完整")
-        emit("PROGRESS", "100")
+        backup_to(app, dest, full, skip_efs, sectors, 100)
         emit("DONE", "backup")
         return
     if command == "flash":
-        restore = bool(dest)
+        # 镜像先查齐再动手：备份花了时间才发现缺文件，或者写到一半才发现，都不该发生。
+        for filename, _start in FLASHES:
+            if not os.path.isfile(os.path.join(IMAGES, filename)):
+                fail(f"镜像缺少 {filename}")
+        base = 0
+        if backup_first:
+            if not dest:
+                fail("没有备份目录")
+            backup_to(app, dest, full, skip_efs, sectors, 20)
+            base = 20
+        restore = bool(dest) and not skip_efs
         if restore:
             for name, _lba, _size in BACKUPS:
                 if not os.path.isfile(os.path.join(dest, name + ".bin")):
@@ -498,12 +524,10 @@ def main():
         step = 0
         for filename, start in FLASHES:
             path = os.path.join(IMAGES, filename)
-            if not os.path.isfile(path):
-                fail(f"镜像缺少 {filename}")
             emit("STATUS", f"正在写入 {filename}")
             write_file(app, start, path)
             step += 1
-            emit("PROGRESS", str(int(step * 90 / total)))
+            emit("PROGRESS", str(base + int(step * (90 - base) / total)))
         if restore:
             for name, start, size in BACKUPS:
                 path = os.path.join(dest, name + ".bin")
@@ -511,7 +535,7 @@ def main():
                 emit("STATUS", f"正在写回 {name}")
                 write_file(app, start, path)
                 step += 1
-                emit("PROGRESS", str(int(step * 90 / total)))
+                emit("PROGRESS", str(base + int(step * (90 - base) / total)))
         write_board_id(app, chip_arg)
         try:
             app.cdc.timeout = 1500

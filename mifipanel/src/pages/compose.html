@@ -7,12 +7,12 @@
 <head>
     <meta charset="utf-8">
     <title data-i18n="sms.sendNow">Send</title>
-    <script src="/i18n/i18n.js"></script>
+    <script src="/i18n/i18n.js?v=18"></script>
     <meta name="renderer" content="webkit">
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
-    <link rel="stylesheet" href="/layuimini/css/public.css" media="all">
+    <link rel="stylesheet" href="/layuimini/css/public.css?v=4" media="all">
     <style>
         .layui-form-item .layui-input-company {
             width: auto;
@@ -29,13 +29,13 @@
                     <div class="layui-form-item">
                         <label class="layui-form-label required" data-i18n="sms.to">To</label>
                         <div class="layui-input-block">
-                            <input type="text" name="tel" value="" lay-verify="required" class="layui-input" data-i18n-req="sms.toRequired" data-i18n-placeholder="sms.toPh" placeholder="Recipient number">
+                            <input type="text" name="tel" value="{{tel}}" lay-verify="required" class="layui-input" data-i18n-req="sms.toRequired" data-i18n-placeholder="sms.toPh" placeholder="Recipient number">
                         </div>
                     </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label required" data-i18n="sms.body">Message</label>
                         <div class="layui-input-block">
-                            <textarea name="text" class="layui-textarea" lay-verify="required" data-i18n-req="sms.bodyRequired" data-i18n-placeholder="sms.bodyPh" placeholder="Message text"></textarea>
+                            <textarea name="text" class="layui-textarea" lay-verify="required" data-i18n-req="sms.bodyRequired" data-i18n-placeholder="sms.bodyPh" placeholder="Message text">{{smstext}}</textarea>
                         </div>
                     </div>
                     <div class="layui-form-item">

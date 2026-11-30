@@ -19,11 +19,21 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/Home/GetLogo", get(logo))
         .route("/Home/Welcome", get(welcome))
         .route("/Home/Metrics", get(metrics))
+        .route("/Home/Menu", get(menu))
         .route("/Home/Bands", get(bands_get).post(bands_set))
+        .route("/Home/Apn", get(apn_get).post(apn_set))
         .route("/Home/Wifi", get(wifi_page))
         .route("/Home/Wifi/Status", get(wifi_status))
         .route("/Home/Wifi/Save", post(wifi_save))
+        .route("/Home/Wifi/Restart", post(wifi_restart))
         .route("/Home/Wifi/Client", post(wifi_client))
+        .route("/Home/Settings", get(settings_page))
+        .route("/Home/Settings/Status", get(settings_status))
+        .route("/Home/Settings/RebootPlan", post(settings_reboot_plan))
+        .route("/Home/Settings/Adb", post(settings_adb))
+        .route("/Home/Settings/Radio", post(settings_radio))
+        .route("/Home/Settings/Imei", post(settings_imei))
+        .route("/Home/Reboot", post(reboot_board))
         .route("/Home/KillProcess", post(kill_process))
         .route("/Home/Imei", get(imei_page))
         .route("/Home/Imei/Status", get(imei_status))
@@ -45,9 +55,10 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/Home/ViewSms", get(view_sms))
         .route("/Home/EditSms", get(edit_sms))
         .route("/Home/EditingSms", post(edit_submit))
-        .route("/Home/DeleteSms", get(delete_sms))
-        .route("/Home/DeleteSmsHistory", get(delete_history))
-        .route("/Home/SendSms", get(send_draft))
+        // 删除和发送只收 POST：别的网站上的一个链接就能触发 GET，不能让它替用户删短信、发短信。
+        .route("/Home/DeleteSms", post(delete_sms))
+        .route("/Home/DeleteSmsHistory", post(delete_history))
+        .route("/Home/SendSms", post(send_draft))
         .route("/Home/Emailfoward", get(email_page))
         .route("/Home/EmailfowardStatusChange", post(email_save))
         .route("/Home/Wechatfoward", get(wechat_page))
@@ -62,34 +73,39 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/Home/Language", post(language_save))
 }
 
-fn render(template: &str, text: &[(&str, &str)], raw: &[(&str, &str)]) -> Response {
+pub(crate) fn render(template: &str, text: &[(&str, &str)], raw: &[(&str, &str)]) -> Response {
     Html(pages::render(template, text, raw)).into_response()
 }
 
-fn redirect(path: &str) -> Response {
+pub(crate) fn redirect(path: &str) -> Response {
     (StatusCode::SEE_OTHER, [(header::LOCATION, path.to_string())]).into_response()
 }
 
-fn expired() -> Response {
+pub(crate) fn expired() -> Response {
     Html(toast_page("error.session", 2, "(window.top||window).location.href='/login';")).into_response()
 }
 
-fn script_go(message: &str, path: &str) -> Response {
+pub(crate) fn script_go(message: &str, path: &str) -> Response {
     Html(toast_page(message, 2, &format!("location.href='{path}';"))).into_response()
 }
 
-fn toast_page(message: &str, icon: u8, after: &str) -> String {
+pub(crate) fn toast_page(message: &str, icon: u8, after: &str) -> String {
     format!(
-        "<script>(function(){{var raw='{}';var text=raw;var lib=window.I18n||(window.parent&&window.parent.I18n);if(lib&&lib.text)text=lib.text(raw);var next=function(){{{after}}};var api=(window.parent&&window.parent.layer)||window.layer;if(api&&api.msg){{api.msg(text,{{icon:{icon},time:2200,shade:0,shadeClose:true}},next);return;}}var box=document.createElement('div');box.textContent=text;box.style.cssText='position:fixed;left:50%;top:28px;transform:translateX(-50%);z-index:19991015;max-width:70%;background:rgba(0,0,0,.72);color:#fff;padding:10px 16px;border-radius:3px;font:14px/1.4 sans-serif;';(document.body||document.documentElement).appendChild(box);setTimeout(function(){{if(box.parentNode)box.parentNode.removeChild(box);next();}},2200);}})();</script>",
+        "<script>(function(){{var raw='{}';var text=raw;var lib=window.I18n||(window.parent&&window.parent.I18n);if(lib&&lib.text)text=lib.text(raw);var next=function(){{{after}}};var api=(window.parent&&window.parent.layer)||window.layer;if(api&&api.msg){{api.msg(String(text).replace(/[&<>]/g,function(c){{return '&#'+c.charCodeAt(0)+';';}}),{{icon:{icon},time:2200,shade:0,shadeClose:true}},next);return;}}var box=document.createElement('div');box.textContent=text;box.style.cssText='position:fixed;left:50%;top:28px;transform:translateX(-50%);z-index:19991015;max-width:70%;background:rgba(0,0,0,.72);color:#fff;padding:10px 16px;border-radius:3px;font:14px/1.4 sans-serif;';(document.body||document.documentElement).appendChild(box);setTimeout(function(){{if(box.parentNode)box.parentNode.removeChild(box);next();}},2200);}})();</script>",
         js_escape(message)
     )
 }
 
 fn js_escape(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('\'', "\\'").replace('\n', " ").replace('\r', " ")
+    // 尖括号也要转掉：这段文字放在 <script> 里，原样的 </script> 会把脚本提前结束。
+    text.replace('\\', "\\\\")
+        .replace('\'', "\\'")
+        .replace('<', "\\x3c")
+        .replace('>', "\\x3e")
+        .replace(['\n', '\r', '\u{2028}', '\u{2029}'], " ")
 }
 
-fn require<'a>(app: &'a AppState, headers: &HeaderMap) -> Result<String, Response> {
+pub(crate) fn require<'a>(app: &'a AppState, headers: &HeaderMap) -> Result<String, Response> {
     http::current_user(app, headers).ok_or_else(expired)
 }
 
@@ -104,7 +120,13 @@ async fn login_page(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Res
     if http::current_user(&app, &headers).is_some() {
         return redirect("/");
     }
-    render(pages::LOGIN, &[("uname", ""), ("error", "")], &[])
+    login_view(&app, "", "")
+}
+
+/// 登录页。初始账号密码的提示只在密码还没改过时显示，改过以后再显示就是误导。
+fn login_view(app: &AppState, uname: &str, error: &str) -> Response {
+    let fresh = app.store.lock().expect("配置锁").check_password("admin", "admin");
+    render(pages::LOGIN, &[("uname", uname), ("error", error), ("hint", if fresh { "" } else { "hidden" })], &[])
 }
 
 #[derive(Deserialize)]
@@ -113,15 +135,24 @@ struct LoginForm {
     upassword: String,
 }
 
-async fn login_submit(State(app): State<Arc<AppState>>, Form(form): Form<LoginForm>) -> Response {
+async fn login_submit(
+    State(app): State<Arc<AppState>>,
+    axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>,
+    Form(form): Form<LoginForm>,
+) -> Response {
     let uname = form.uname.trim().to_string();
     let password = form.upassword;
     if uname.is_empty() || password.is_empty() {
-        return render(pages::LOGIN, &[("uname", &uname), ("error", "error.login.empty")], &[]);
+        return login_view(&app, &uname, "error.login.empty");
+    }
+    if http::login_wait(&app, peer.ip()) > 0 {
+        return login_view(&app, &uname, "error.login.locked");
     }
     if !app.store.lock().expect("配置锁").check_password(&uname, &password) {
-        return render(pages::LOGIN, &[("uname", &uname), ("error", "error.login.bad")], &[]);
+        http::login_failed(&app, peer.ip());
+        return login_view(&app, &uname, "error.login.bad");
     }
+    http::login_passed(&app, peer.ip());
     let token = http::issue_session(&app, &uname);
     (
         StatusCode::SEE_OTHER,
@@ -138,6 +169,10 @@ async fn logout(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Respons
 }
 
 async fn logo(State(app): State<Arc<AppState>>) -> Response {
+    let svg = app.web.join("layuimini/images/logo.svg");
+    if let Ok(bytes) = std::fs::read(&svg) {
+        return ([(header::CONTENT_TYPE, "image/svg+xml")], bytes).into_response();
+    }
     match std::fs::read(app.web.join("layuimini/images/logo.png")) {
         Ok(bytes) => ([(header::CONTENT_TYPE, "image/png")], bytes).into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
@@ -187,6 +222,133 @@ async fn bands_set(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::J
     }
 }
 
+async fn apn_get(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    match block_modem(Arc::clone(&app), |_| crate::radio_adapt::apn_get()).await {
+        Ok(apn) => axum::Json(apn).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err})).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct ApnBody {
+    apn: String,
+    ip: String,
+    user: String,
+    password: String,
+    auth: String,
+}
+
+async fn apn_set(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::Json(body): axum::Json<ApnBody>) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    match block_modem(Arc::clone(&app), move |_| crate::radio_adapt::apn_set(&body.apn, &body.ip, &body.user, &body.password, &body.auth)).await {
+        Ok(()) => axum::Json(serde_json::json!({"ok": true})).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err})).into_response(),
+    }
+}
+
+async fn settings_page(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if require(&app, &headers).is_err() {
+        return expired();
+    }
+    render(pages::SETTINGS, &[], &[])
+}
+
+async fn settings_status(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    let root = app.data.clone();
+    let body = tokio::task::spawn_blocking(move || {
+        serde_json::json!({
+            "version": crate::settings::VERSION,
+            "reboot": crate::settings::schedule(&root),
+            "adb": crate::usb::enabled(&root),
+            "radio_version": crate::radio_adapt::catalog_version(),
+            "imei_version": crate::imei_adapt::catalog_version(),
+        })
+    }).await.unwrap_or_else(|_| serde_json::json!({"error": "error.scheme"}));
+    axum::Json(body).into_response()
+}
+
+#[derive(Deserialize)]
+struct ScheduleBody {
+    enabled: bool,
+    time: String,
+    days: Vec<String>,
+}
+
+async fn settings_reboot_plan(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::Json(body): axum::Json<ScheduleBody>) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    let root = app.data.clone();
+    let plan = crate::settings::Schedule { enabled: body.enabled, time: body.time, days: body.days };
+    match tokio::task::spawn_blocking(move || crate::settings::save_schedule(&root, &plan)).await {
+        Ok(Ok(plan)) => axum::Json(serde_json::json!({"ok": true, "reboot": plan})).into_response(),
+        Ok(Err(err)) => axum::Json(serde_json::json!({"error": err})).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err.to_string()})).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct AdbBody {
+    enabled: bool,
+}
+
+async fn settings_adb(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::Json(body): axum::Json<AdbBody>) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    let root = app.data.clone();
+    match tokio::task::spawn_blocking(move || crate::usb::set_enabled(&root, body.enabled)).await {
+        Ok(Ok(())) => axum::Json(serde_json::json!({"ok": true})).into_response(),
+        Ok(Err(err)) => axum::Json(serde_json::json!({"error": err})).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err.to_string()})).into_response(),
+    }
+}
+
+async fn settings_radio(State(app): State<Arc<AppState>>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    scheme_upload(app, headers, body, crate::settings::install_radio).await
+}
+
+async fn settings_imei(State(app): State<Arc<AppState>>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    scheme_upload(app, headers, body, crate::settings::install_imei).await
+}
+
+async fn scheme_upload(
+    app: Arc<AppState>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+    install: fn(&std::path::Path, &[u8]) -> Result<String, String>,
+) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    let root = app.data.clone();
+    let bytes = body.to_vec();
+    match tokio::task::spawn_blocking(move || install(&root, &bytes)).await {
+        Ok(Ok(version)) => axum::Json(serde_json::json!({"ok": true, "version": version})).into_response(),
+        Ok(Err(err)) => axum::Json(serde_json::json!({"error": err})).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err.to_string()})).into_response(),
+    }
+}
+
+async fn reboot_board(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        let _ = std::process::Command::new("systemctl").args(["reboot"]).spawn();
+    });
+    axum::Json(serde_json::json!({"ok": true})).into_response()
+}
+
 async fn wifi_page(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     if require(&app, &headers).is_err() {
         return expired();
@@ -212,6 +374,18 @@ async fn wifi_save(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::J
     }
     let root = app.data.clone();
     match tokio::task::spawn_blocking(move || crate::wifi::save(&root, &body)).await {
+        Ok(Ok(())) => axum::Json(serde_json::json!({"ok": true})).into_response(),
+        Ok(Err(err)) => axum::Json(serde_json::json!({"error": err})).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err.to_string()})).into_response(),
+    }
+}
+
+async fn wifi_restart(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if http::current_user(&app, &headers).is_none() {
+        return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
+    }
+    let root = app.data.clone();
+    match tokio::task::spawn_blocking(move || crate::wifi::restart(&root)).await {
         Ok(Ok(())) => axum::Json(serde_json::json!({"ok": true})).into_response(),
         Ok(Err(err)) => axum::Json(serde_json::json!({"error": err})).into_response(),
         Err(err) => axum::Json(serde_json::json!({"error": err.to_string()})).into_response(),
@@ -244,7 +418,8 @@ fn end_process(pid: i32) -> Result<(), String> {
     if pid <= 1 {
         return Err("error.proc.system".into());
     }
-    if pid == std::process::id() as i32 {
+    // 面板自己的线程号也不行，结束其中一个线程等于结束面板。
+    if pid == std::process::id() as i32 || std::path::Path::new(&format!("/proc/self/task/{pid}")).exists() {
         return Err("error.proc.self".into());
     }
     #[cfg(target_os = "linux")]
@@ -269,23 +444,59 @@ fn end_process(pid: i32) -> Result<(), String> {
 
 async fn imei_page(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     if require(&app, &headers).is_err() { return expired(); }
+    if !crate::imei::can_write() { return redirect("/"); }
     render(pages::IMEI, &[], &[])
 }
 
-async fn imei_status(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+async fn menu(State(app): State<Arc<AppState>>) -> Response {
+    let path = app.web.join("layuimini/api/init.json");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return ([(header::CONTENT_TYPE, "application/json")], text).into_response();
+    };
+    if !crate::imei::can_write() {
+        if let Some(items) = value.get_mut("menuInfo").and_then(|item| item.as_array_mut()) {
+            items.retain(|item| {
+                item.get("href").and_then(|href| href.as_str()) != Some("/Home/Imei")
+                    && item.get("title").and_then(|title| title.as_str()) != Some("nav.imei")
+            });
+        }
+    }
+    axum::Json(value).into_response()
+}
+
+fn imei_closed() -> Option<Response> {
+    if crate::imei::can_write() {
+        None
+    } else {
+        Some(axum::Json(serde_json::json!({"error": "error.imei.unsupported"})).into_response())
+    }
+}
+
+#[derive(Deserialize)]
+struct FreshQuery {
+    fresh: Option<String>,
+}
+
+async fn imei_status(State(app): State<Arc<AppState>>, headers: HeaderMap, Query(query): Query<FreshQuery>) -> Response {
     if http::current_user(&app, &headers).is_none() {
         return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
     }
-    let mut plan = crate::imei::load_plan(&app.data);
-    let current = {
+    if let Some(closed) = imei_closed() { return closed; }
+    // “重新读取”要真的去问基带；平时用缓存，免得每次开页面都去打扰它。
+    let fresh = query.fresh.as_deref() == Some("1");
+    let current = tokio::task::spawn_blocking(move || {
         let cached = crate::imei::cached();
-        if cached.is_empty() { crate::imei::read().unwrap_or_default() } else { cached }
-    };
+        if fresh || cached.is_empty() { crate::imei::read().unwrap_or(cached) } else { cached }
+    }).await.unwrap_or_default();
     if !current.is_empty() {
         crate::imei::remember(&current);
     }
+    let mut plan = crate::imei::load_plan(&app.data);
     if crate::imei::ensure_original(&mut plan, &current) {
-        let _ = crate::imei::store_plan(&app.data, &plan);
+        let _ = crate::imei::update_plan(&app.data, |plan| crate::imei::ensure_original(plan, &current));
     }
     axum::Json(serde_json::json!({
         "current": current,
@@ -312,6 +523,7 @@ async fn imei_manual(State(app): State<Arc<AppState>>, headers: HeaderMap, axum:
     if http::current_user(&app, &headers).is_none() {
         return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
     }
+    if let Some(closed) = imei_closed() { return closed; }
     let data = app.data.clone();
     let imei = body.imei.trim().to_string();
     match tokio::task::spawn_blocking(move || crate::imei::apply_change(&data, "manual", Some(imei))).await {
@@ -333,6 +545,7 @@ async fn imei_plan_save(State(app): State<Arc<AppState>>, headers: HeaderMap, ax
     if http::current_user(&app, &headers).is_none() {
         return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
     }
+    if let Some(closed) = imei_closed() { return closed; }
     let unit = match body.unit.as_str() {
         "minute" | "hour" | "day" | "week" | "month" | "year" => body.unit,
         _ => return axum::Json(serde_json::json!({"error": "error.imei.unit"})).into_response(),
@@ -341,16 +554,18 @@ async fn imei_plan_save(State(app): State<Arc<AppState>>, headers: HeaderMap, ax
         "random" | "list" => body.mode,
         _ => return axum::Json(serde_json::json!({"error": "error.imei.mode"})).into_response(),
     };
-    let mut plan = crate::imei::load_plan(&app.data);
-    plan.enabled = body.enabled;
-    plan.every = body.every.clamp(1, 9999);
-    plan.unit = unit;
-    plan.mode = mode;
-    plan.next_unix = if plan.enabled { crate::imei::now_unix() + crate::imei::interval_seconds(plan.every, &plan.unit) } else { 0 };
-    if let Err(err) = crate::imei::store_plan(&app.data, &plan) {
-        return axum::Json(serde_json::json!({"error": err})).into_response();
+    let saved = crate::imei::update_plan(&app.data, |plan| {
+        plan.enabled = body.enabled;
+        plan.every = body.every.clamp(1, 9999);
+        plan.unit = unit;
+        plan.mode = mode;
+        plan.next_unix = if plan.enabled { crate::imei::now_unix() + crate::imei::plan_interval(plan) } else { 0 };
+        plan.next_unix
+    });
+    match saved {
+        Ok(next_unix) => axum::Json(serde_json::json!({"ok": true, "next_unix": next_unix})).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err})).into_response(),
     }
-    axum::Json(serde_json::json!({"ok": true, "next_unix": plan.next_unix})).into_response()
 }
 
 #[derive(serde::Deserialize)]
@@ -362,6 +577,7 @@ async fn imei_list_save(State(app): State<Arc<AppState>>, headers: HeaderMap, ax
     if http::current_user(&app, &headers).is_none() {
         return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
     }
+    if let Some(closed) = imei_closed() { return closed; }
     let mut list = Vec::new();
     for line in body.text.lines() {
         let imei = line.trim();
@@ -369,7 +585,7 @@ async fn imei_list_save(State(app): State<Arc<AppState>>, headers: HeaderMap, ax
             continue;
         }
         if let Err(err) = crate::imei::validate(imei) {
-            return axum::Json(serde_json::json!({"error": err, "args": {"n": imei}})).into_response();
+            return axum::Json(serde_json::json!({"error": err})).into_response();
         }
         if !list.iter().any(|item: &String| item == imei) {
             list.push(imei.to_string());
@@ -378,13 +594,15 @@ async fn imei_list_save(State(app): State<Arc<AppState>>, headers: HeaderMap, ax
     if list.is_empty() {
         return axum::Json(serde_json::json!({"error": "error.imei.emptyList"})).into_response();
     }
-    let mut plan = crate::imei::load_plan(&app.data);
-    plan.list = list;
-    plan.cursor = 0;
-    if let Err(err) = crate::imei::store_plan(&app.data, &plan) {
-        return axum::Json(serde_json::json!({"error": err})).into_response();
+    let count = list.len();
+    let saved = crate::imei::update_plan(&app.data, |plan| {
+        plan.list = list;
+        plan.cursor = 0;
+    });
+    match saved {
+        Ok(()) => axum::Json(serde_json::json!({"ok": true, "count": count})).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err})).into_response(),
     }
-    axum::Json(serde_json::json!({"ok": true, "count": plan.list.len()})).into_response()
 }
 
 #[derive(serde::Deserialize)]
@@ -396,12 +614,11 @@ async fn imei_reboot_flag(State(app): State<Arc<AppState>>, headers: HeaderMap, 
     if http::current_user(&app, &headers).is_none() {
         return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
     }
-    let mut plan = crate::imei::load_plan(&app.data);
-    plan.reboot = body.reboot;
-    if let Err(err) = crate::imei::store_plan(&app.data, &plan) {
-        return axum::Json(serde_json::json!({"error": err})).into_response();
+    if let Some(closed) = imei_closed() { return closed; }
+    match crate::imei::update_plan(&app.data, |plan| plan.reboot = body.reboot) {
+        Ok(()) => axum::Json(serde_json::json!({"ok": true})).into_response(),
+        Err(err) => axum::Json(serde_json::json!({"error": err})).into_response(),
     }
-    axum::Json(serde_json::json!({"ok": true})).into_response()
 }
 
 #[derive(serde::Deserialize)]
@@ -413,8 +630,12 @@ async fn imei_now(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::Js
     if http::current_user(&app, &headers).is_none() {
         return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
     }
+    if let Some(closed) = imei_closed() { return closed; }
     let data = app.data.clone();
     let mode = body.mode;
+    if mode != "list" && mode != "random" {
+        return axum::Json(serde_json::json!({"error": "error.imei.mode"})).into_response();
+    }
     let chosen = if mode == "list" {
         let plan = crate::imei::load_plan(&data);
         if plan.list.is_empty() {
@@ -428,11 +649,11 @@ async fn imei_now(State(app): State<Arc<AppState>>, headers: HeaderMap, axum::Js
     match tokio::task::spawn_blocking(move || crate::imei::apply_change(&data, label, chosen)).await {
         Ok(Ok(value)) => {
             if mode == "list" {
-                let mut plan = crate::imei::load_plan(&app.data);
-                if !plan.list.is_empty() {
-                    plan.cursor = (plan.cursor + 1) % plan.list.len();
-                }
-                let _ = crate::imei::store_plan(&app.data, &plan);
+                let _ = crate::imei::update_plan(&app.data, |plan| {
+                    if !plan.list.is_empty() {
+                        plan.cursor = (plan.cursor + 1) % plan.list.len();
+                    }
+                });
             }
             axum::Json(serde_json::json!({"ok": true, "imei": value})).into_response()
         }
@@ -445,8 +666,20 @@ async fn metrics(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Respon
     if http::current_user(&app, &headers).is_none() {
         return axum::Json(serde_json::json!({"error": "error.session"})).into_response();
     }
+    // 刚采过就直接用：两次采样挨得太近，算出来的网速会是一个尖峰。
+    let recent = app.latest.lock().unwrap_or_else(|err| err.into_inner()).as_ref().and_then(|(at, json)| {
+        if at.elapsed() < std::time::Duration::from_millis(2500) { Some(json.clone()) } else { None }
+    });
+    if let Some(json) = recent {
+        return ([(header::CONTENT_TYPE, "application/json")], json).into_response();
+    }
     match tokio::task::spawn_blocking(crate::metrics::sample).await {
-        Ok(Ok(metrics)) => axum::Json(metrics).into_response(),
+        Ok(Ok(metrics)) => {
+            if let Ok(json) = serde_json::to_string(&metrics) {
+                *app.latest.lock().unwrap_or_else(|err| err.into_inner()) = Some((std::time::Instant::now(), json));
+            }
+            axum::Json(metrics).into_response()
+        }
         Ok(Err(err)) => (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(serde_json::json!({"error": err}))).into_response(),
         Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(serde_json::json!({"error": err.to_string()}))).into_response(),
     }
@@ -464,7 +697,7 @@ async fn draft_page(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Res
 
 async fn compose_page(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     if require(&app, &headers).is_err() { return expired(); }
-    render(pages::COMPOSE, &[], &[])
+    render(pages::COMPOSE, &[("tel", ""), ("smstext", "")], &[])
 }
 
 async fn inbox_page(State(app): State<Arc<AppState>>, headers: HeaderMap) -> Response {
@@ -572,8 +805,9 @@ async fn edit_submit(State(app): State<Arc<AppState>>, headers: HeaderMap, Form(
         let tel = tel.clone();
         let text = text.clone();
         move |modem| {
-            mmcli::delete_sms(modem, &id)?;
-            mmcli::create_sms(modem, &tel, &text).map(|_| ())
+            // 先建新的再删旧的：新建失败时草稿还在。
+            mmcli::create_sms(modem, &tel, &text)?;
+            mmcli::delete_sms(modem, &id)
         }
     }).await;
     match result {
@@ -599,20 +833,23 @@ async fn compose_send(State(app): State<Arc<AppState>>, headers: HeaderMap, Form
     match result {
         Ok(()) => redirect("/Home/SendingSms"),
         Err(err) => {
+            // 失败时把号码和正文留在表单里，不让用户重打一遍。
             let js = toast_page(&err, 2, "");
-            render(pages::COMPOSE, &[], &[("js", &js)])
+            render(pages::COMPOSE, &[("tel", &form.tel), ("smstext", &form.text)], &[("js", &js)])
         }
     }
 }
 
 async fn compose_draft(State(app): State<Arc<AppState>>, headers: HeaderMap, Form(form): Form<SmsForm>) -> Response {
     if require(&app, &headers).is_err() { return expired(); }
-    let result = block_modem(Arc::clone(&app), move |modem| mmcli::create_sms(modem, &form.tel, &form.text).map(|_| ())).await;
+    let tel = form.tel.clone();
+    let text = form.text.clone();
+    let result = block_modem(Arc::clone(&app), move |modem| mmcli::create_sms(modem, &tel, &text).map(|_| ())).await;
     match result {
         Ok(()) => redirect("/Home/SendingSms"),
         Err(err) => {
             let js = toast_page(&err, 2, "");
-            render(pages::COMPOSE, &[], &[("js", &js)])
+            render(pages::COMPOSE, &[("tel", &form.tel), ("smstext", &form.text)], &[("js", &js)])
         }
     }
 }
@@ -837,7 +1074,7 @@ async fn language_save(State(app): State<Arc<AppState>>, headers: HeaderMap, axu
     if !matches!(body.lang.as_str(), "en" | "zh-CN" | "zh-TW" | "kk") {
         return axum::Json(serde_json::json!({"ok": false})).into_response();
     }
-    let _ = std::fs::write(app.data.join("language"), body.lang);
+    let _ = crate::store::write_atomic(&app.data.join("language"), body.lang.as_bytes());
     axum::Json(serde_json::json!({"ok": true})).into_response()
 }
 
@@ -863,7 +1100,10 @@ async fn password_save(State(app): State<Arc<AppState>>, headers: HeaderMap, For
         toast_page("error.password.old", 2, "")
     } else {
         match app.store.lock().expect("配置锁").set_password(form.napwd.trim()) {
-            Ok(()) => toast_page("error.password.saved", 1, "window.parent.location.replace('/Home/LoginOut');"),
+            Ok(()) => {
+                http::clear_other_sessions(&app, &headers);
+                toast_page("error.password.saved", 1, "window.parent.location.replace('/Home/LoginOut');")
+            }
             Err(err) => {
                 let js = toast_page(&err, 2, "");
                 return render(pages::PASSWORD, &[], &[("js", &js)]);
@@ -934,11 +1174,13 @@ fn back_path(from: &str) -> String {
     }
 }
 
-async fn block_modem<T: Send + 'static>(app: Arc<AppState>, job: impl FnOnce(u32) -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    let modem = app.modem;
+pub(crate) async fn block_modem<T: Send + 'static>(app: Arc<AppState>, job: impl FnOnce(u32) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    let fixed = app.modem;
     let gate = Arc::clone(&app.modem_lock);
     match tokio::task::spawn_blocking(move || {
-        let _busy = gate.lock().expect("基带锁");
+        let _busy = gate.lock().unwrap_or_else(|err| err.into_inner());
+        // 猫的编号会变，每次都重新找，不能用启动时记下的那个。
+        let modem = mmcli::active_modem().unwrap_or(fixed);
         job(modem)
     }).await {
         Ok(result) => result,

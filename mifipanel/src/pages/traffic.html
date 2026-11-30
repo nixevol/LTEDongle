@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title data-i18n="traffic.title">Traffic</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
+    <link rel="stylesheet" href="/layuimini/css/public.css?v=4" media="all">
+    <script src="/i18n/i18n.js?v=18"></script>
+    <style>
+        html, body { height: 100%; background: #f2f2f2; }
+        body { margin: 0; overflow: auto; }
+        .tr-page { box-sizing: border-box; min-height: 100%; padding: 4px 4px 16px; }
+        .tr-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 8px 2px; background: #f2f2f2; }
+        .tr-top h3 { margin: 0; font-size: 16px; color: #303133; }
+        .tr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+        .tr-card { position: relative; background: #fff; border: 1px solid #c0c6d0; border-radius: 4px; padding: 12px 14px 14px; box-shadow: 0 1px 4px rgba(15,35,70,.06); min-width: 0; }
+        .tr-wide { grid-column: 1 / -1; }
+        .tr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 10px; }
+        .tr-head h3 { margin: 0; font-size: 15px; color: #303133; }
+        .tr-num { margin: 0; font-size: 28px; font-weight: 650; color: #303133; line-height: 1.2; overflow-wrap: anywhere; }
+        .tr-sub { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; color: #606266; font-size: 13px; }
+        .tr-sub b { color: #303133; font-weight: 650; }
+        .tr-bar { height: 8px; margin-top: 10px; border-radius: 4px; background: #eef1f6; overflow: hidden; }
+        .tr-bar i { display: block; height: 100%; width: 0; background: #2f7bff; }
+        .tr-bar i.over { background: #c45656; }
+        .tr-remain { margin: 6px 0 0; color: #606266; font-size: 13px; }
+        #chart { width: 100%; height: 280px; }
+        .month-list { max-height: 240px; overflow: auto; }
+        .month-list div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid #f2f4f7; }
+        .month-list span { color: #606266; flex: none; }
+        .month-list b { color: #303133; font-weight: 650; }
+        .month-list em { color: #909399; font-style: normal; font-size: 12px; }
+        .month-empty { color: #909399; margin: 0; }
+        .tr-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; row-gap: 12px; align-items: center; }
+        .tr-fields > label { color: #606266; white-space: nowrap; }
+        .tr-line { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; flex-wrap: nowrap; }
+        .tr-line > span { color: #606266; white-space: nowrap; }
+        .tr-fields input, .tr-fields select { height: 34px; width: 100%; box-sizing: border-box; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; background: #fff; color: #303133; }
+        .tr-amount { display: flex; gap: 8px; min-width: 0; }
+        .tr-amount input { flex: 1; min-width: 0; }
+        .tr-amount select { flex: none; width: 76px; }
+        .tr-foot { display: flex; justify-content: flex-end; margin-top: 14px; }
+        .tr-foot .layui-btn { width: auto; }
+        .tr-toggle { display: inline-flex; align-items: center; cursor: pointer; }
+        .tr-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+        .tr-toggle i { width: 36px; height: 20px; border-radius: 10px; background: #dcdfe6; position: relative; display: block; }
+        .tr-toggle i:before { content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; border-radius: 50%; background: #fff; transition: transform .15s; }
+        .tr-toggle input:checked + i { background: #16a34a; }
+        .tr-toggle input:checked + i:before { transform: translateX(16px); }
+        @media (min-width: 641px) {
+            .tr-card.has-save .tr-foot { position: absolute; top: 10px; right: 14px; margin-top: 0; }
+            .tr-card.has-save .tr-head { padding-right: 88px; }
+        }
+        @media (max-width: 640px) {
+            .tr-grid { grid-template-columns: 1fr; }
+            .tr-foot .layui-btn, .tr-head .layui-btn { width: auto; }
+            #chart { height: 220px; }
+        }
+    </style>
+</head>
+<body>
+<div class="tr-page">
+    <div class="tr-top">
+        <h3 data-i18n="traffic.title">Traffic</h3>
+    </div>
+    <div class="tr-grid">
+        <section class="tr-card">
+            <div class="tr-head"><h3 data-i18n="traffic.today">Today</h3></div>
+            <p class="tr-num" id="today-total">-</p>
+            <div class="tr-sub">
+                <span><span data-i18n="traffic.up">Up</span> <b id="today-up">-</b></span>
+                <span><span data-i18n="traffic.down">Down</span> <b id="today-down">-</b></span>
+            </div>
+            <p class="tr-remain" id="pending" hidden></p>
+        </section>
+        <section class="tr-card">
+            <div class="tr-head">
+                <h3 data-i18n="traffic.cycle">This period</h3>
+                <button class="layui-btn layui-btn-primary layui-btn-sm" id="btn-cal" type="button" data-i18n="traffic.calibrate">Calibrate</button>
+            </div>
+            <p class="tr-num" id="cycle-used">-</p>
+            <div class="tr-bar" id="bar-wrap" hidden><i id="bar"></i></div>
+            <p class="tr-remain" id="remain" hidden></p>
+        </section>
+        <section class="tr-card tr-wide">
+            <div class="tr-head"><h3 data-i18n="traffic.chart">Last 30 days</h3></div>
+            <div id="chart"></div>
+        </section>
+        <section class="tr-card tr-wide">
+            <div class="tr-head"><h3 data-i18n="traffic.months">By month</h3></div>
+            <div class="month-list" id="months"></div>
+        </section>
+        <section class="tr-card tr-wide has-save">
+            <div class="tr-head"><h3 data-i18n="traffic.quota">Quota</h3></div>
+            <div class="tr-fields">
+                <div class="tr-line">
+                    <span data-i18n="traffic.enable">Enable quota</span>
+                    <label class="tr-toggle"><input id="q-on" type="checkbox"><i></i></label>
+                </div>
+                <label for="q-amount" data-i18n="traffic.amount">Allowance</label>
+                <div class="tr-amount">
+                    <input id="q-amount" inputmode="numeric" value="10">
+                    <select id="q-unit">
+                        <option value="GB">GB</option>
+                        <option value="MB">MB</option>
+                    </select>
+                </div>
+                <label for="q-day" data-i18n="traffic.billDay">Billing day</label>
+                <select id="q-day"></select>
+                <label for="q-warn" data-i18n="traffic.warn">Alert</label>
+                <input id="q-warn" inputmode="numeric" value="90">
+                <div class="tr-line">
+                    <span data-i18n="traffic.cutoff">Disconnect when used up</span>
+                    <label class="tr-toggle"><input id="q-cut" type="checkbox"><i></i></label>
+                </div>
+            </div>
+            <div class="tr-foot">
+                <button class="layui-btn layui-btn-sm" id="q-save" type="button" data-i18n="traffic.save">Save</button>
+            </div>
+        </section>
+    </div>
+</div>
+<script src="/layuimini/js/echarts.min.js"></script>
+<script src="/layuimini/lib/layui-v2.5.5/layui.js"></script>
+<script>
+    var chart = window.echarts ? echarts.init(document.getElementById("chart")) : null;
+    var dayBox = document.getElementById("q-day");
+    for (var day = 1; day <= 28; day++) dayBox.add(new Option(String(day), String(day)));
+    function toast(message, ok) {
+        var api = (window.parent && window.parent.layer) || window.layer;
+        if (api && api.msg) api.msg(String(message).replace(/[&<>]/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }), { icon: ok ? 1 : 2, time: ok ? 2000 : 3000, shade: 0, shadeClose: true });
+    }
+    function esc(text) {
+        return String(text == null ? "" : text).replace(/[&<>"']/g, function (ch) {
+            return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch];
+        });
+    }
+    function size(bytes) {
+        var units = ["B", "KB", "MB", "GB", "TB"];
+        var value = Math.max(0, Number(bytes) || 0);
+        var index = 0;
+        while (value >= 1024 && index < units.length - 1) { value /= 1024; index++; }
+        if (index === 0) return Math.round(value) + " " + units[index];
+        var digits = value >= 100 ? 0 : (value >= 10 ? 1 : 2);
+        return value.toFixed(digits) + " " + units[index];
+    }
+    function paint(data) {
+        var quota = data.quota || {};
+        document.getElementById("today-total").textContent = size((data.today_rx || 0) + (data.today_tx || 0));
+        document.getElementById("today-up").textContent = size(data.today_tx || 0);
+        document.getElementById("today-down").textContent = size(data.today_rx || 0);
+        var pending = (data.pending_rx || 0) + (data.pending_tx || 0);
+        var pendingEl = document.getElementById("pending");
+        pendingEl.hidden = pending <= 0;
+        pendingEl.textContent = I18n.t("traffic.pending") + " " + size(pending);
+        document.getElementById("cycle-used").textContent = size(data.cycle_used || 0);
+        var barWrap = document.getElementById("bar-wrap");
+        var remain = document.getElementById("remain");
+        var limit = quota.limit_bytes || 0;
+        if (quota.enabled && limit > 0) {
+            var ratio = Math.min(100, (data.cycle_used || 0) / limit * 100);
+            barWrap.hidden = false;
+            var bar = document.getElementById("bar");
+            bar.style.width = ratio + "%";
+            bar.className = (data.cycle_used || 0) >= limit ? "over" : "";
+            var left = Math.max(0, limit - (data.cycle_used || 0));
+            remain.hidden = false;
+            remain.textContent = I18n.t("traffic.remain") + " " + size(left);
+        } else {
+            barWrap.hidden = true;
+            remain.hidden = true;
+        }
+        document.getElementById("q-on").checked = !!quota.enabled;
+        document.getElementById("q-amount").value = quota.amount || 10;
+        document.getElementById("q-unit").value = quota.unit === "MB" ? "MB" : "GB";
+        document.getElementById("q-day").value = String(quota.bill_day || 1);
+        document.getElementById("q-warn").value = quota.warn_percent || 90;
+        document.getElementById("q-cut").checked = !!quota.cutoff;
+        var months = data.months || [];
+        var list = document.getElementById("months");
+        list.innerHTML = months.length ? months.map(function (item) {
+            return "<div><span>" + esc(item.month) + "</span><b>" + esc(size((item.rx || 0) + (item.tx || 0))) + "</b><em>" + esc(I18n.t("traffic.up")) + " " + esc(size(item.tx || 0)) + "  " + esc(I18n.t("traffic.down")) + " " + esc(size(item.rx || 0)) + "</em></div>";
+        }).join("") : "<p class=\"month-empty\" data-i18n=\"traffic.none\">" + esc(I18n.t("traffic.none")) + "</p>";
+        if (chart) {
+            var days = data.days || [];
+            // 一点流量都没有时给纵轴一个固定上限，否则刻度会算成一串重复的 "0 B" "1 B"。
+            var peak = days.reduce(function (most, item) { return Math.max(most, (item.rx || 0) + (item.tx || 0)); }, 0);
+            chart.setOption({
+                animation: false,
+                grid: { left: 52, right: 12, top: 32, bottom: 48 },
+                legend: { data: [I18n.t("traffic.up"), I18n.t("traffic.down")], right: 8, top: 0, icon: "circle", itemWidth: 8, itemHeight: 8, textStyle: { color: "#909399", fontSize: 12 } },
+                tooltip: {
+                    trigger: "axis",
+                    backgroundColor: "#fff",
+                    borderWidth: 0,
+                    textStyle: { color: "#606266", fontSize: 12 },
+                    formatter: function (items) {
+                        if (!items || !items.length) return "";
+                        var html = esc(items[0].axisValue);
+                        items.forEach(function (item) { html += "<br>" + item.marker + esc(item.seriesName) + " " + esc(size(item.data)); });
+                        return html;
+                    }
+                },
+                xAxis: { type: "category", data: days.map(function (item) { return (item.date || "").slice(5); }), axisLabel: { color: "#909399", fontSize: 10, hideOverlap: true }, axisTick: { show: false }, axisLine: { lineStyle: { color: "#e6eaf0" } } },
+                yAxis: { type: "value", min: 0, max: peak > 0 ? null : 1048576, axisLabel: { color: "#909399", fontSize: 11, formatter: function (value) { return size(value); } }, splitLine: { lineStyle: { color: "#eef1f6", type: "dashed" } } },
+                series: [
+                    { name: I18n.t("traffic.down"), type: "bar", stack: "day", data: days.map(function (item) { return item.rx || 0; }), itemStyle: { color: "#5b8ff9" } },
+                    { name: I18n.t("traffic.up"), type: "bar", stack: "day", data: days.map(function (item) { return item.tx || 0; }), itemStyle: { color: "#7dcea0" } }
+                ]
+            }, true);
+        }
+    }
+    async function load() {
+        var response = await fetch("/Home/Traffic/Status", { credentials: "same-origin" });
+        var data = await response.json();
+        if (data.error === "error.session") { window.top.location.href = "/login"; return; }
+        if (data.error) { toast(I18n.text(data.error), false); return; }
+        paint(data);
+    }
+    document.getElementById("q-save").onclick = async function () {
+        var button = this;
+        var amount = document.getElementById("q-amount").value.trim();
+        var warn = document.getElementById("q-warn").value.trim();
+        if (!/^\d+$/.test(amount) || !/^\d+$/.test(warn)) { toast(I18n.t("error.cell.quota"), false); return; }
+        button.disabled = true;
+        var previous = button.textContent;
+        button.textContent = I18n.t("traffic.saving");
+        try {
+            var response = await fetch("/Home/Traffic/Save", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    enabled: document.getElementById("q-on").checked,
+                    amount: Number(amount),
+                    unit: document.getElementById("q-unit").value,
+                    bill_day: Number(document.getElementById("q-day").value),
+                    warn_percent: Number(warn),
+                    cutoff: document.getElementById("q-cut").checked
+                })
+            });
+            var data = await response.json();
+            button.disabled = false;
+            button.textContent = previous;
+            if (data.error === "error.session") { window.top.location.href = "/login"; return; }
+            if (data.error) { toast(I18n.text(data.error), false); return; }
+            toast(I18n.t("traffic.saved"), true);
+            load();
+        } catch (err) {
+            button.disabled = false;
+            button.textContent = previous;
+        }
+    };
+    document.getElementById("btn-cal").onclick = function () {
+        var api = (window.parent && window.parent.layer) || window.layer;
+        if (!api || !api.open) return;
+        var css = "<style>.cal-box{background:#fff}.cal-body{padding:12px 16px 4px}.cal-row{display:flex;align-items:center;gap:8px}.cal-row input{flex:1;min-width:0;height:32px;border:1px solid #dcdfe6;border-radius:3px;padding:0 8px}.cal-row select{flex:none;width:76px;height:32px;border:1px solid #dcdfe6;border-radius:3px}.cal-error{margin:8px 0 0;color:#c45656;font-size:13px}.cal-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid #e4e7ed}</style>";
+        var html = css + "<div class=\"cal-box\"><div class=\"cal-body\"><label class=\"cal-row\"><input id=\"cal-amount\" inputmode=\"numeric\"><select id=\"cal-unit\"><option value=\"GB\">GB</option><option value=\"MB\">MB</option></select></label></div><div class=\"cal-foot\"><button type=\"button\" class=\"layui-btn layui-btn-primary layui-btn-sm\" id=\"cal-cancel\">" + esc(I18n.t("traffic.cancel")) + "</button><button type=\"button\" class=\"layui-btn layui-btn-sm\" id=\"cal-save\">" + esc(I18n.t("traffic.apply")) + "</button></div></div>";
+        var view = window.parent || window;
+        api.open({
+            type: 1,
+            title: I18n.t("traffic.calibrateTitle"),
+            shadeClose: true,
+            area: [Math.max(280, Math.min(420, view.innerWidth - 32)) + "px", "auto"],
+            content: html,
+            success: function (layero, index) {
+                var root = layero[0] || layero;
+                var content = root.querySelector(".layui-layer-content");
+                if (content) { content.style.overflow = "visible"; content.style.padding = "0"; content.style.height = "auto"; }
+                var cancel = root.querySelector("#cal-cancel");
+                if (cancel) cancel.onclick = function () { api.close(index); };
+                var save = root.querySelector("#cal-save");
+                if (!save) return;
+                save.onclick = function () {
+                    if (save.disabled) return;
+                    var amount = root.querySelector("#cal-amount").value.trim();
+                    var old = root.querySelector(".cal-error");
+                    if (old) old.remove();
+                    if (!/^\d+$/.test(amount)) {
+                        var warn = root.ownerDocument.createElement("p");
+                        warn.className = "cal-error";
+                        warn.textContent = I18n.t("error.cell.calibrate");
+                        root.querySelector(".cal-body").appendChild(warn);
+                        return;
+                    }
+                    save.disabled = true;
+                    var previous = save.textContent;
+                    save.textContent = I18n.t("traffic.applying");
+                    fetch("/Home/Traffic/Calibrate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount: Number(amount), unit: root.querySelector("#cal-unit").value }) })
+                        .then(function (response) { return response.json(); })
+                        .then(function (result) {
+                            save.disabled = false;
+                            save.textContent = previous;
+                            if (result && result.error === "error.session") { window.top.location.href = "/login"; return; }
+                            if (result && result.error) {
+                                var fail = root.ownerDocument.createElement("p");
+                                fail.className = "cal-error";
+                                fail.textContent = I18n.text(result.error);
+                                root.querySelector(".cal-body").appendChild(fail);
+                                return;
+                            }
+                            api.close(index);
+                            toast(I18n.t("traffic.saved"), true);
+                            load();
+                        })
+                        .catch(function () { save.disabled = false; save.textContent = previous; });
+                };
+            }
+        });
+    };
+    window.addEventListener("resize", function () { if (chart) chart.resize(); });
+    load();
+</script>
+</body>
+</html>

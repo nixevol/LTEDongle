@@ -2,32 +2,112 @@
 <html>
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <title data-i18n="wifi.title">WiFi</title>
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
-    <link rel="stylesheet" href="/layuimini/css/public.css" media="all">
-    <script src="/i18n/i18n.js"></script>
+    <link rel="stylesheet" href="/layuimini/css/public.css?v=4" media="all">
+    <script src="/i18n/i18n.js?v=18"></script>
     <style>
-        .wifi-page { padding: 8px 4px 18px; display: flex; flex-direction: column; gap: 12px; }
-        .wifi-card { background: #fff; border: 1px solid #c0c6d0; border-radius: 4px; padding: 12px 14px 14px; box-shadow: 0 1px 4px rgba(15,35,70,.06); }
-        .wifi-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
+        html, body { height: 100%; }
+        body { overflow: hidden; background: #f2f2f2; }
+        .wifi-page { position: relative; box-sizing: border-box; height: calc(100vh - 30px); max-width: 100%; display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1.6fr) minmax(220px, 0.75fr); gap: 12px; align-items: stretch; background: transparent; border: 0; overflow: hidden; }
+        .wifi-mask { position: absolute; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; padding: 28px; text-align: center; background: rgba(255,255,255,.72); color: #303133; }
+        .wifi-mask p { max-width: 420px; margin: 0; font-size: 15px; line-height: 1.6; }
+        .wifi-mask[hidden] { display: none !important; }
+        .wifi-card { display: flex; flex-direction: column; min-width: 0; max-width: 100%; min-height: 0; background: #fff; border: 1px solid #c0c6d0; border-radius: 4px; padding: 12px 14px 14px; box-shadow: 0 1px 4px rgba(15,35,70,.06); overflow: hidden; }
+        .wifi-card > h3 { margin: 0 0 10px; font-size: 15px; color: #303133; flex: none; }
+        .wifi-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; flex: none; }
         .wifi-head h3 { margin: 0; font-size: 15px; color: #303133; }
-        .wifi-head label { display: inline-flex; align-items: center; gap: 8px; color: #606266; cursor: pointer; }
-        .wifi-fields { display: grid; grid-template-columns: max-content minmax(180px, 280px); column-gap: 12px; row-gap: 10px; align-items: center; margin-top: 12px; max-width: 420px; }
+        .wifi-apply { min-width: 96px; height: 32px; padding: 0 22px; width: auto; }
+        .wifi-foot { display: flex; justify-content: flex-end; flex: none; margin-top: 12px; }
+        .wifi-form { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
+        .wifi-radio + .wifi-radio { margin-top: 14px; padding-top: 12px; border-top: 1px solid #eef0f3; }
+        .wifi-radio h4 { margin: 0 0 8px; font-size: 13px; color: #303133; }
+        .wifi-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; row-gap: 10px; align-items: center; min-width: 0; max-width: 100%; }
+        .wifi-egress { margin-top: 14px; padding-top: 12px; border-top: 1px solid #eef0f3; }
+        .wifi-help { grid-column: 1 / -1; margin: 0; color: #606266; font-size: 12px; line-height: 1.5; }
+        .wifi-help[hidden] { display: none !important; }
         .wifi-fields > label { color: #606266; white-space: nowrap; }
-        .wifi-fields input[type="text"], .wifi-fields input[type="password"], .wifi-fields input[type="number"], .wifi-fields select { height: 34px; width: 100%; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; box-sizing: border-box; }
-        .wifi-check { display: inline-flex; align-items: center; width: 16px; height: 16px; }
-        .wifi-check input { width: 16px; height: 16px; margin: 0; accent-color: #2f7bff; }
-        .wifi-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; max-width: 420px; }
-        .wifi-error { max-width: 420px; color: #c45656; min-height: 18px; margin: 8px 0 0; }
-        .wifi-scroll { overflow-x: auto; }
-        table.wifi-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        .wifi-fields input[type="text"], .wifi-fields input[type="password"], .wifi-fields input[type="number"], .wifi-fields select { height: 34px; width: 100%; min-width: 0; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; box-sizing: border-box; }
+        .wifi-secret { position: relative; min-width: 0; }
+        .wifi-secret input { height: 34px; width: 100%; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 58px 0 8px; box-sizing: border-box; }
+        .wifi-eye, .wifi-qr { position: absolute; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; background: transparent; color: #909399; cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+        .wifi-eye { right: 2px; }
+        .wifi-qr { right: 28px; }
+        .wifi-eye:hover, .wifi-qr:hover { color: #303133; }
+        .wifi-eye:disabled { cursor: default; opacity: 0.45; }
+        .wifi-eye svg, .wifi-qr svg { width: 16px; height: 16px; display: none; }
+        .wifi-qr svg { display: block; }
+        .wifi-eye .eye-on { display: block; }
+        .wifi-eye.is-open .eye-on { display: none; }
+        .wifi-eye.is-open .eye-off { display: block; }
+        .wifi-flags { grid-column: 1 / -1; display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+        .wifi-toggle { display: inline-flex; align-items: center; gap: 8px; color: #606266; cursor: pointer; white-space: nowrap; }
+        .wifi-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+        .wifi-toggle i { width: 36px; height: 20px; border-radius: 10px; background: #dcdfe6; position: relative; flex: none; }
+        .wifi-toggle i:before { content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; border-radius: 50%; background: #fff; transition: transform .15s; }
+        .wifi-toggle input:checked + i { background: #16a34a; }
+        .wifi-toggle input:checked + i:before { transform: translateX(16px); }
+        .wifi-toggle input:disabled + i { opacity: .55; }
+        .btn-restart { height: 28px; line-height: 26px; padding: 0 12px; }
+        .wifi-lan, .wifi-schedule { margin-top: 14px; padding-top: 12px; border-top: 1px solid #eef0f3; }
+        .wifi-lan h4, .wifi-schedule h4 { grid-column: 1 / -1; margin: 0; font-size: 13px; color: #303133; }
+        .wifi-switch-row { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+        .wifi-switch-row > span { color: #606266; white-space: nowrap; }
+        .wifi-pair { display: flex; gap: 8px; min-width: 0; }
+        .wifi-pair input { min-width: 0; flex: 1; }
+        .wifi-state { grid-column: 1 / -1; margin: 0; color: #b45309; font-size: 13px; }
+        .wifi-state[hidden] { display: none !important; }
+        .icon-btn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+        .icon-btn svg { width: 15px; height: 15px; display: block; }
+        .wifi-ops { display: inline-flex; gap: 4px; justify-content: center; }
+        table.wifi-table th.ops, table.wifi-table td.ops { text-align: center; }
+        .wifi-dialog { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(15,35,70,.28); }
+        .wifi-dialog[hidden] { display: none !important; }
+        .wifi-dialog-card { width: min(420px, calc(100vw - 32px)); background: #fff; border-radius: 4px; box-shadow: 0 8px 24px rgba(15,35,70,.18); }
+        .wifi-dialog-head, .wifi-dialog-foot { padding: 12px 16px; }
+        .wifi-dialog-head h3 { margin: 0; font-size: 15px; }
+        .wifi-dialog-body { padding: 0 16px 4px; }
+        .wifi-dialog-body p { margin: 0 0 8px; color: #303133; line-height: 1.5; word-break: break-word; }
+        .wifi-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; }
+        .wifi-unit { display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .wifi-unit input { flex: 1; min-width: 0; height: 34px; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; box-sizing: border-box; }
+        .wifi-unit span { color: #606266; white-space: nowrap; }
+        .btn-restart[hidden] { display: none !important; }
+        .wifi-tabs { display: flex; gap: 16px; margin-bottom: 10px; flex: none; }
+        .wifi-tab { border: 0; background: transparent; padding: 0 0 6px; color: #909399; font-size: 15px; cursor: pointer; border-bottom: 2px solid transparent; }
+        .wifi-tab.is-on { color: #303133; border-bottom-color: #16a34a; font-weight: 600; }
+        .wifi-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+        .wifi-pane[hidden] { display: none !important; }
+        .wifi-pane .wifi-fields { margin-bottom: 10px; flex: none; }
+        .wifi-scroll { flex: 1; min-height: 0; min-width: 0; max-width: 100%; overflow: auto; }
+        .wifi-add { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex: none; min-width: 0; }
+        .wifi-add input { min-width: 0; flex: 1; height: 34px; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; box-sizing: border-box; }
+        table.wifi-table { width: max-content; min-width: 100%; border-collapse: collapse; }
         table.wifi-table th, table.wifi-table td { text-align: left; padding: 8px; border-bottom: 1px solid #f0f2f5; font-size: 13px; white-space: nowrap; }
-        table.wifi-table th { color: #909399; font-weight: 600; background: #fafbfd; }
-        table.wifi-table input[type="number"] { width: 72px; height: 30px; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 6px; }
-        .wifi-ops { display: flex; gap: 6px; }
-        .wifi-empty { color: #909399; padding: 8px 0 0; }
-        @media (max-width: 720px) {
-            .wifi-fields { grid-template-columns: max-content minmax(0, 1fr); }
+        table.wifi-table th { position: sticky; top: 0; z-index: 1; color: #909399; font-weight: 600; background: #fafbfd; }
+        .wifi-empty { color: #909399; }
+        #qr-box { display: flex; justify-content: center; padding: 4px 0 8px; }
+        #qr-box svg { width: min(220px, 70vw); height: auto; }
+        #qr-name { text-align: center; }
+        @media (max-width: 640px) {
+            .wifi-fields { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); }
+            .wifi-fields > label { overflow: hidden; text-overflow: ellipsis; }
+        }
+        @media (max-width: 900px) {
+            html, body { height: auto; }
+            body { overflow: auto; }
+            .wifi-page { height: auto; display: flex; flex-direction: column; overflow: visible; }
+            .wifi-card { overflow: visible; }
+            .wifi-form { flex: none; overflow: visible; }
+            .wifi-scroll { flex: none; max-height: min(320px, 42vh); }
+            .wifi-card { position: relative; }
+            .wifi-foot { position: static; }
+        }
+        @media (min-width: 901px) {
+            .wifi-card { position: relative; }
+            .wifi-foot { position: absolute; top: 12px; right: 14px; margin-top: 0; }
+            .wifi-head { padding-right: 96px; }
         }
     </style>
 </head>
@@ -36,26 +116,57 @@
     <section class="wifi-card">
         <div class="wifi-head">
             <h3 data-i18n="wifi.title">WiFi</h3>
-            <label for="enabled"><span data-i18n="wifi.enable">Enabled</span><span class="wifi-check"><input id="enabled" type="checkbox"></span></label>
         </div>
-        <div class="wifi-fields">
-            <label for="ssid" data-i18n="wifi.ssid">Name</label>
-            <input id="ssid" type="text" maxlength="32">
-            <label for="security" data-i18n="wifi.security">Encryption</label>
-            <select id="security">
-                <option value="wpa2" data-i18n="wifi.wpa2">WPA2</option>
-                <option value="open" data-i18n="wifi.open">Open</option>
-            </select>
-            <label for="password" data-i18n="wifi.password">Password</label>
-            <input id="password" type="password" maxlength="63" autocomplete="off">
-            <label for="channel" data-i18n="wifi.channel">Channel</label>
-            <select id="channel"></select>
-            <label for="hidden" data-i18n="wifi.hidden">Hidden</label>
-            <span class="wifi-check"><input id="hidden" type="checkbox"></span>
+        <div class="wifi-form" id="wifi-form">
+            <div id="radios"></div>
+            <div class="wifi-fields wifi-lan">
+                <h4 data-i18n="wifi.lan">LAN</h4>
+                <label for="lan-gateway" data-i18n="wifi.gateway">Gateway</label>
+                <input id="lan-gateway" type="text" value="192.168.8.1">
+                <label for="lan-mask" data-i18n="wifi.mask">Mask</label>
+                <select id="lan-mask">
+                    <option value="24">255.255.255.0</option>
+                    <option value="23">255.255.254.0</option>
+                    <option value="22">255.255.252.0</option>
+                    <option value="16">255.255.0.0</option>
+                </select>
+                <label for="lan-start" data-i18n="wifi.dhcpStart">Start</label>
+                <input id="lan-start" type="text" value="192.168.8.2">
+                <label for="lan-end" data-i18n="wifi.dhcpEnd">End</label>
+                <input id="lan-end" type="text" value="192.168.8.254">
+                <label for="max-sta" data-i18n="wifi.maxSta">Max clients</label>
+                <input id="max-sta" type="number" min="1" max="32" value="16">
+                <label for="dns1" data-i18n="wifi.dns">DNS</label>
+                <div class="wifi-pair">
+                    <input id="dns1" type="text" data-i18n-placeholder="wifi.dnsAuto" placeholder="Auto" autocomplete="off">
+                    <input id="dns2" type="text" data-i18n-placeholder="wifi.dnsAuto" placeholder="Auto" autocomplete="off">
+                </div>
+                <label for="ttl" data-i18n="wifi.ttl">TTL</label>
+                <input id="ttl" type="number" min="0" max="255" inputmode="numeric">
+            </div>
+            <div class="wifi-fields wifi-schedule">
+                <div class="wifi-switch-row">
+                    <span data-i18n="wifi.schedule">Schedule</span>
+                    <label class="wifi-toggle"><input id="schedule-enabled" type="checkbox"><i></i></label>
+                </div>
+                <label for="schedule-off" data-i18n="wifi.scheduleOff">Off</label>
+                <input id="schedule-off" type="text" maxlength="5" data-i18n-placeholder="wifi.timePh" placeholder="HH:MM" autocomplete="off">
+                <label for="schedule-on" data-i18n="wifi.scheduleOn">On</label>
+                <input id="schedule-on" type="text" maxlength="5" data-i18n-placeholder="wifi.timePh" placeholder="HH:MM" autocomplete="off">
+                <p class="wifi-state" id="schedule-state" hidden></p>
+            </div>
+            <div class="wifi-fields wifi-egress">
+                <label for="egress" data-i18n="wifi.egress">Egress</label>
+                <select id="egress">
+                    <option value="cellular" data-i18n="wifi.cellular">Cellular</option>
+                    <option value="auto" data-i18n="wifi.egressAuto">Auto</option>
+                    <option value="nic" data-i18n="wifi.nic">USB adapter</option>
+                </select>
+                <p class="wifi-help" id="nic-help" hidden data-i18n="wifi.nicHelp"></p>
+            </div>
         </div>
-        <p class="wifi-error" id="ap-error"></p>
         <div class="wifi-foot">
-            <button class="layui-btn layui-btn-sm" id="btn-save" type="button" data-i18n="wifi.save">Save</button>
+            <button class="layui-btn layui-btn-sm wifi-apply" id="btn-save" type="button" data-i18n="wifi.save">Apply</button>
         </div>
     </section>
     <section class="wifi-card">
@@ -63,15 +174,114 @@
         <div class="wifi-scroll"><table class="wifi-table" id="clients"></table></div>
     </section>
     <section class="wifi-card">
-        <h3 data-i18n="wifi.blacklist">Blacklist</h3>
-        <div class="wifi-scroll"><table class="wifi-table" id="blacklist"></table></div>
+        <div class="wifi-tabs">
+            <button class="wifi-tab is-on" type="button" data-tab="acl" data-i18n="wifi.acl">Access</button>
+            <button class="wifi-tab" type="button" data-tab="reserve" data-i18n="wifi.reserve">Fixed addresses</button>
+        </div>
+        <div class="wifi-pane" id="pane-acl">
+            <div class="wifi-fields">
+                <label for="acl-mode" data-i18n="wifi.aclMode">Mode</label>
+                <select id="acl-mode">
+                    <option value="deny" data-i18n="wifi.blacklist">Blacklist</option>
+                    <option value="accept" data-i18n="wifi.whitelist">Allow list</option>
+                </select>
+            </div>
+            <div class="wifi-scroll"><table class="wifi-table" id="acl-table"></table></div>
+            <div class="wifi-add">
+                <input id="acl-mac" type="text" placeholder="MAC" autocomplete="off" spellcheck="false">
+                <button class="layui-btn layui-btn-primary layui-btn-sm icon-btn" id="acl-add" type="button" data-i18n-title="wifi.add"></button>
+            </div>
+        </div>
+        <div class="wifi-pane" id="pane-reserve" hidden>
+            <div class="wifi-scroll"><table class="wifi-table" id="reserve-table"></table></div>
+            <div class="wifi-add">
+                <input id="reserve-mac-input" type="text" placeholder="MAC" autocomplete="off" spellcheck="false">
+                <input id="reserve-ip-input" type="text" placeholder="IP" autocomplete="off" spellcheck="false">
+                <button class="layui-btn layui-btn-primary layui-btn-sm icon-btn" id="reserve-add" type="button" data-i18n-title="wifi.add"></button>
+            </div>
+        </div>
     </section>
+    <div class="wifi-dialog" id="limit-dialog" hidden>
+        <div class="wifi-dialog-card">
+            <div class="wifi-dialog-head"><h3 data-i18n="wifi.limitTitle">Speed limit</h3></div>
+            <div class="wifi-dialog-body">
+                <div class="wifi-fields">
+                    <label for="limit-down" data-i18n="wifi.limitDown">Download</label>
+                    <div class="wifi-unit"><input id="limit-down" type="number" min="0" max="100000" data-i18n-placeholder="wifi.limitZero" placeholder="0 means unlimited"><span>KB/s</span></div>
+                    <label for="limit-up" data-i18n="wifi.limitUp">Upload</label>
+                    <div class="wifi-unit"><input id="limit-up" type="number" min="0" max="100000" data-i18n-placeholder="wifi.limitZero" placeholder="0 means unlimited"><span>KB/s</span></div>
+                </div>
+            </div>
+            <div class="wifi-dialog-foot">
+                <button class="layui-btn layui-btn-primary layui-btn-sm" id="limit-cancel" type="button" data-i18n="wifi.cancel">Cancel</button>
+                <button class="layui-btn layui-btn-sm" id="limit-save" type="button" data-i18n="wifi.dialogSave">Save</button>
+            </div>
+        </div>
+    </div>
+    <div class="wifi-dialog" id="alias-dialog" hidden>
+        <div class="wifi-dialog-card">
+            <div class="wifi-dialog-head"><h3 data-i18n="wifi.aliasTitle">Note</h3></div>
+            <div class="wifi-dialog-body">
+                <div class="wifi-fields">
+                    <label for="alias-name" data-i18n="wifi.aliasTitle">Note</label>
+                    <input id="alias-name" type="text" maxlength="32" autocomplete="off">
+                </div>
+                <input id="alias-mac" type="hidden">
+            </div>
+            <div class="wifi-dialog-foot">
+                <button class="layui-btn layui-btn-primary layui-btn-sm" id="alias-cancel" type="button" data-i18n="wifi.cancel">Cancel</button>
+                <button class="layui-btn layui-btn-sm" id="alias-save" type="button" data-i18n="wifi.dialogSave">Save</button>
+            </div>
+        </div>
+    </div>
+    <div class="wifi-dialog" id="reserve-dialog" hidden>
+        <div class="wifi-dialog-card">
+            <div class="wifi-dialog-head"><h3 data-i18n="wifi.reserve">Fixed address</h3></div>
+            <div class="wifi-dialog-body">
+                <div class="wifi-fields">
+                    <label for="reserve-mac" data-i18n="wifi.col.mac">MAC</label>
+                    <input id="reserve-mac" type="text" readonly>
+                    <label for="reserve-ip">IP</label>
+                    <input id="reserve-ip" type="text" placeholder="IP" autocomplete="off">
+                </div>
+            </div>
+            <div class="wifi-dialog-foot">
+                <button class="layui-btn layui-btn-primary layui-btn-sm" id="reserve-cancel" type="button" data-i18n="wifi.cancel">Cancel</button>
+                <button class="layui-btn layui-btn-sm" id="reserve-save" type="button" data-i18n="wifi.dialogSave">Save</button>
+            </div>
+        </div>
+    </div>
+    <div class="wifi-dialog" id="qr-dialog" hidden>
+        <div class="wifi-dialog-card">
+            <div class="wifi-dialog-head"><h3 data-i18n="wifi.qr">QR code</h3></div>
+            <div class="wifi-dialog-body">
+                <div id="qr-box"></div>
+                <p id="qr-name"></p>
+            </div>
+            <div class="wifi-dialog-foot">
+                <button class="layui-btn layui-btn-primary layui-btn-sm" id="qr-close" type="button" data-i18n="wifi.cancel">Cancel</button>
+            </div>
+        </div>
+    </div>
+    <div class="wifi-dialog" id="confirm-dialog" hidden>
+        <div class="wifi-dialog-card">
+            <div class="wifi-dialog-body" style="padding-top:16px;"><p id="confirm-text"></p></div>
+            <div class="wifi-dialog-foot">
+                <button class="layui-btn layui-btn-primary layui-btn-sm" id="confirm-cancel" type="button" data-i18n="wifi.cancel">Cancel</button>
+                <button class="layui-btn layui-btn-sm" id="confirm-ok" type="button" data-i18n="wifi.confirm">Confirm</button>
+            </div>
+        </div>
+    </div>
+    <div class="wifi-mask" id="wifi-mask" hidden>
+        <p data-i18n="wifi.unsupported">This device has no wireless adapter that can start a hotspot</p>
+    </div>
 </div>
 <script src="/layuimini/lib/layui-v2.5.5/layui.js"></script>
+<script src="/layuimini/lib/qrcode/qrcode.js"></script>
 <script>
     function toast(message, ok) {
         var api = (window.parent && window.parent.layer) || window.layer;
-        if (api && api.msg) api.msg(message, { icon: ok ? 1 : 2, time: ok ? 2000 : 3000, shade: 0, shadeClose: true });
+        if (api && api.msg) api.msg(String(message).replace(/[&<>]/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }), { icon: ok ? 1 : 2, time: ok ? 2000 : 3000, shade: 0, shadeClose: true });
     }
     function explain(data) {
         if (!data || !data.error) return "";
@@ -82,93 +292,516 @@
             return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch];
         });
     }
-    function fillChannels() {
-        var select = document.getElementById("channel");
-        if (select.options.length) return;
-        var first = document.createElement("option");
-        first.value = "0";
-        first.textContent = I18n.t("wifi.auto");
-        select.appendChild(first);
-        for (var i = 1; i <= 13; i++) {
+    var EYE = "<button type='button' class='wifi-eye' data-i18n-title='wifi.show'><svg class='eye-on' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z'/><circle cx='12' cy='12' r='3'/></svg><svg class='eye-off' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M3 3l18 18'/><path d='M10.6 6.2A10.7 10.7 0 0 1 12 6c6.5 0 10 6 10 6a18.4 18.4 0 0 1-4.1 4.6'/><path d='M6.1 6.1C3.6 7.8 2 12 2 12s3.5 7 10 7a10.8 10.8 0 0 0 4.2-.8'/><path d='M9.9 9.9a3 3 0 0 0 4.2 4.2'/></svg></button>";
+    var ICO = {
+        limit: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'><path d='M4 8h16M4 16h16'/><circle cx='9' cy='8' r='2.2' fill='#fff'/><circle cx='15' cy='16' r='2.2' fill='#fff'/></svg>",
+        block: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><circle cx='12' cy='12' r='8'/><path d='M7.5 16.5l9-9'/></svg>",
+        kick: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'><path d='M7 7l10 10M17 7L7 17'/></svg>",
+        unblock: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12l5 5L20 7'/></svg>",
+        alias: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h4l10-10-4-4L4 16v4z'/><path d='M13 7l4 4'/></svg>",
+        reserve: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z'/><circle cx='12' cy='10' r='2.2'/></svg>",
+        allow: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='8'/><path d='M8.5 12.5l2.2 2.2 4.8-5'/></svg>",
+        qr: "<svg viewBox='0 0 24 24' fill='currentColor' aria-hidden='true'><path d='M3 3h7v7H3zM5 5v3h3V5zM14 3h7v7h-7zM16 5v3h3V5zM3 14h7v7H3zM5 16v3h3v-3zM14 14h2v2h-2zM18 14h3v2h-3zM14 18h2v3h-2zM18 18h3v3h-3zM16 16h2v2h-2z'/></svg>",
+        add: "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg>"
+    };
+    function bandLabel(band) {
+        if (band === "5") return I18n.t("wifi.band5");
+        if (band === "6") return I18n.t("wifi.band6");
+        return I18n.t("wifi.band24");
+    }
+    function channelValues(band) {
+        var values = [0];
+        if (band === "5") values = values.concat([36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 149, 153, 157, 161, 165]);
+        else if (band === "6") { for (var i = 1; i <= 233; i += 4) values.push(i); }
+        else { for (var n = 1; n <= 13; n++) values.push(n); }
+        return values;
+    }
+    function fillChannel(select, band, selected) {
+        select.innerHTML = "";
+        channelValues(band).forEach(function (value) {
             var option = document.createElement("option");
-            option.value = String(i);
-            option.textContent = String(i);
+            option.value = String(value);
+            option.textContent = value === 0 ? I18n.t("wifi.auto") : String(value);
             select.appendChild(option);
+        });
+        select.value = String(selected || 0);
+        if (!select.value) select.value = "0";
+    }
+    var busy = false;
+    var limitMac = "";
+    var lastData = null;
+    var aclHold = false;
+    var confirmJob = null;
+    function restartButtons() {
+        return Array.prototype.slice.call(document.querySelectorAll(".btn-restart"));
+    }
+    function syncRestart() {
+        document.querySelectorAll("#radios .wifi-radio").forEach(function (block) {
+            var button = block.querySelector(".btn-restart");
+            var enabled = block.querySelector(".enabled");
+            if (button && enabled) button.hidden = !enabled.checked;
+        });
+    }
+    function formBody() {
+        var radios = [];
+        document.querySelectorAll("#radios .wifi-radio").forEach(function (block) {
+            radios.push({
+                band: block.querySelector(".band").value,
+                enabled: block.querySelector(".enabled").checked,
+                ssid: block.querySelector(".ssid").value.trim(),
+                password: block.querySelector(".password").value,
+                security: block.querySelector(".security").value,
+                channel: Number(block.querySelector(".channel").value) || 0,
+                hidden: block.querySelector(".hidden").checked
+            });
+        });
+        var ttlText = document.getElementById("ttl").value.trim();
+        var maxSta = Number(document.getElementById("max-sta").value);
+        var ttlNum = ttlText === "" ? 0 : Number(ttlText);
+        if (!Number.isFinite(maxSta)) maxSta = 0;
+        if (!Number.isFinite(ttlNum)) ttlNum = 999;
+        return {
+            egress: document.getElementById("egress").value,
+            gateway: document.getElementById("lan-gateway").value.trim(),
+            prefix: Number(document.getElementById("lan-mask").value) || 24,
+            dhcp_start: document.getElementById("lan-start").value.trim(),
+            dhcp_end: document.getElementById("lan-end").value.trim(),
+            radios: radios,
+            max_sta: maxSta,
+            dns: [document.getElementById("dns1").value.trim(), document.getElementById("dns2").value.trim()],
+            ttl: ttlNum,
+            schedule_enabled: document.getElementById("schedule-enabled").checked,
+            schedule_off: document.getElementById("schedule-off").value.trim(),
+            schedule_on: document.getElementById("schedule-on").value.trim()
+        };
+    }
+    function switchesLocked(locked) {
+        document.querySelectorAll("#radios .wifi-toggle input").forEach(function (input) { input.disabled = locked; });
+    }
+    function syncBlock(block) {
+        var open = block.querySelector(".security").value === "open";
+        block.querySelector(".password").disabled = open;
+        block.querySelector(".wifi-eye").disabled = open;
+    }
+    function paintForm(data) {
+        var unsupported = data.supported === false;
+        document.getElementById("wifi-mask").hidden = !unsupported;
+        document.getElementById("btn-save").disabled = unsupported;
+        document.getElementById("egress").value = data.egress || "cellular";
+        document.getElementById("nic-help").hidden = document.getElementById("egress").value !== "nic";
+        document.getElementById("lan-gateway").value = data.gateway || "192.168.8.1";
+        document.getElementById("lan-mask").value = String(data.prefix || 24);
+        document.getElementById("lan-start").value = data.dhcp_start || "192.168.8.2";
+        document.getElementById("lan-end").value = data.dhcp_end || "192.168.8.254";
+        document.getElementById("max-sta").value = data.max_sta || 16;
+        var dns = data.dns || [];
+        document.getElementById("dns1").value = dns[0] || "";
+        document.getElementById("dns2").value = dns[1] || "";
+        document.getElementById("ttl").value = data.ttl ? String(data.ttl) : "";
+        document.getElementById("schedule-enabled").checked = !!data.schedule_enabled;
+        document.getElementById("schedule-off").value = data.schedule_off || "";
+        document.getElementById("schedule-on").value = data.schedule_on || "";
+        var radios = data.radios || [];
+        document.getElementById("radios").innerHTML = radios.map(function (radio) {
+            var choices = radio.bands && radio.bands.length > 1 ? radio.bands : [radio.band || "2.4"];
+            var head = choices.length > 1
+                ? "<div class='wifi-fields'><label>" + esc(I18n.t("wifi.band")) + "</label><select class='band'>" + choices.map(function (band) { return "<option value='" + esc(band) + "'" + (band === radio.band ? " selected" : "") + ">" + esc(bandLabel(band)) + "</option>"; }).join("") + "</select></div>"
+                : "<h4>" + esc(bandLabel(radio.band || "2.4")) + "</h4><input class='band' type='hidden' value='" + esc(radio.band || "2.4") + "'>";
+            var qr = "<button type='button' class='wifi-qr' data-qr='" + esc(radio.qr || "") + "' data-ssid='" + esc(radio.ssid || "") + "' data-i18n-title='wifi.qr' title='" + esc(I18n.t("wifi.qr")) + "'>" + ICO.qr + "</button>";
+            return "<div class='wifi-radio'>" + head + "<div class='wifi-fields'><label>" + esc(I18n.t("wifi.ssid")) + "</label><input class='ssid' type='text' maxlength='32' value='" + esc(radio.ssid || "") + "'><label>" + esc(I18n.t("wifi.security")) + "</label><select class='security'><option value='wpa2'" + (radio.security !== "open" ? " selected" : "") + ">" + esc(I18n.t("wifi.wpa2")) + "</option><option value='open'" + (radio.security === "open" ? " selected" : "") + ">" + esc(I18n.t("wifi.open")) + "</option></select><label>" + esc(I18n.t("wifi.password")) + "</label><div class='wifi-secret'><input class='password' type='password' maxlength='63' autocomplete='off' value='" + esc(radio.password || "") + "'>" + qr + EYE + "</div><label>" + esc(I18n.t("wifi.channel")) + "</label><select class='channel'></select><div class='wifi-flags'><label class='wifi-toggle'><span>" + esc(I18n.t("wifi.hidden")) + "</span><input class='hidden' type='checkbox'" + (radio.hidden ? " checked" : "") + "><i></i></label><label class='wifi-toggle'><span>" + esc(I18n.t("wifi.enable")) + "</span><input class='enabled' type='checkbox'" + (radio.enabled ? " checked" : "") + "><i></i></label><button class='layui-btn layui-btn-primary layui-btn-sm btn-restart' type='button' data-i18n='wifi.restart'" + (radio.enabled ? "" : " hidden") + ">" + esc(I18n.t("wifi.restart")) + "</button></div></div></div>";
+        }).join("");
+        document.querySelectorAll("#radios .wifi-radio").forEach(function (block, index) {
+            fillChannel(block.querySelector(".channel"), (radios[index] && radios[index].band) || "2.4", radios[index] && radios[index].channel);
+            syncBlock(block);
+        });
+        syncRestart();
+        syncSchedule(data);
+        if (window.I18n) I18n.apply(document.getElementById("radios"));
+    }
+    function maskText(prefix) {
+        var mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+        return [(mask >>> 24) & 255, (mask >>> 16) & 255, (mask >>> 8) & 255, mask & 255].join(".");
+    }
+    function ipToInt(text) {
+        var parts = String(text || "").trim().split(".");
+        if (parts.length !== 4) return null;
+        var out = 0;
+        for (var i = 0; i < 4; i++) {
+            if (!/^\d{1,3}$/.test(parts[i]) || (parts[i].length > 1 && parts[i].charAt(0) === "0")) return null;
+            var byte = Number(parts[i]);
+            if (byte > 255) return null;
+            out = ((out << 8) | byte) >>> 0;
+        }
+        return out;
+    }
+    function intToIp(value) {
+        return [(value >>> 24) & 255, (value >>> 16) & 255, (value >>> 8) & 255, value & 255].join(".");
+    }
+    function autoPool(gateway, prefix) {
+        var gw = ipToInt(gateway);
+        if (gw == null || prefix < 8 || prefix > 30) return null;
+        var bits = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+        var net = (gw & bits) >>> 0;
+        var bcast = (net | (~bits >>> 0)) >>> 0;
+        if (gw === net || gw === bcast) return null;
+        var first = (net + 1) >>> 0;
+        var last = (bcast - 1) >>> 0;
+        var start = gw === first ? (first + 1) >>> 0 : (gw + 1) >>> 0;
+        var end = last;
+        if (gw === last) { start = first; end = (last - 1) >>> 0; }
+        if (start > end || start === gw || end === gw) return null;
+        return [intToIp(start), intToIp(end)];
+    }
+    function fillLan() {
+        var pool = autoPool(document.getElementById("lan-gateway").value, Number(document.getElementById("lan-mask").value) || 24);
+        if (!pool) return;
+        document.getElementById("lan-start").value = pool[0];
+        document.getElementById("lan-end").value = pool[1];
+    }
+    function formatRate(bytes) {
+        var shown = Number(bytes) || 0;
+        var units = ["B/s", "KB/s", "MB/s", "GB/s"];
+        var index = 0;
+        while (shown >= 1024 && index < units.length - 1) { shown /= 1024; index += 1; }
+        var digits = index === 0 || shown >= 100 ? 0 : shown >= 10 ? 1 : 2;
+        return shown.toFixed(digits) + " " + units[index];
+    }
+    function iconBtn(act, mac, title, extra) {
+        var attrs = "";
+        extra = extra || {};
+        Object.keys(extra).forEach(function (key) {
+            attrs += " data-" + key + "='" + esc(extra[key]) + "'";
+        });
+        return "<button type='button' class='layui-btn layui-btn-primary layui-btn-sm icon-btn' data-act='" + act + "' data-mac='" + esc(mac) + "'" + attrs + " title='" + esc(title) + "'>" + (ICO[act] || ICO.unblock) + "</button>";
+    }
+    function opsHtml(items) {
+        return "<div class='wifi-ops'>" + items.map(function (item) { return iconBtn(item.act, item.mac, item.label, item.extra); }).join("") + "</div>";
+    }
+    function dropClient(mac) {
+        var body = document.querySelector("#clients tbody");
+        if (!body) return;
+        Array.prototype.forEach.call(body.querySelectorAll("tr"), function (row) {
+            var hit = false;
+            row.querySelectorAll("[data-mac]").forEach(function (node) { if (node.getAttribute("data-mac") === mac) hit = true; });
+            if (hit) row.remove();
+        });
+    }
+    function dialogOpen() {
+        return Array.prototype.some.call(document.querySelectorAll(".wifi-dialog"), function (el) { return !el.hidden; });
+    }
+    function typing() {
+        var el = document.activeElement;
+        if (!el || !el.closest) return false;
+        var tag = el.tagName;
+        if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") return false;
+        return !!el.closest(".wifi-add, .wifi-dialog");
+    }
+    function openLimit(mac, down, up) {
+        limitMac = mac;
+        document.getElementById("limit-down").value = down || 0;
+        document.getElementById("limit-up").value = up || 0;
+        document.getElementById("limit-dialog").hidden = false;
+    }
+    function openAlias(mac, name) {
+        document.getElementById("alias-mac").value = mac;
+        document.getElementById("alias-name").value = name || "";
+        document.getElementById("alias-dialog").hidden = false;
+        document.getElementById("alias-name").focus();
+    }
+    function openReserve(mac, ip) {
+        document.getElementById("reserve-mac").value = mac;
+        document.getElementById("reserve-ip").value = ip && ip !== "-" ? ip : "";
+        document.getElementById("reserve-dialog").hidden = false;
+        document.getElementById("reserve-ip").focus();
+    }
+    function openQr(button) {
+        var payload = button.getAttribute("data-qr") || "";
+        document.getElementById("qr-name").textContent = button.getAttribute("data-ssid") || "";
+        var box = document.getElementById("qr-box");
+        box.textContent = "";
+        if (payload && window.qrcode) {
+            try {
+                if (qrcode.stringToBytesFuncs && qrcode.stringToBytesFuncs["UTF-8"]) qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+                var code = qrcode(0, "M");
+                code.addData(payload);
+                code.make();
+                box.innerHTML = code.createSvgTag({ cellSize: 4, margin: 2 });
+            } catch (err) {
+                box.textContent = I18n.t("error.wifi.fail");
+            }
+        }
+        document.getElementById("qr-dialog").hidden = false;
+    }
+    function ask(message, job) {
+        confirmJob = job;
+        document.getElementById("confirm-text").textContent = message;
+        document.getElementById("confirm-dialog").hidden = false;
+    }
+    function syncSchedule(data) {
+        var el = document.getElementById("schedule-state");
+        if (!el) return;
+        el.hidden = !data.scheduled_off;
+        el.textContent = data.scheduled_off ? I18n.t("wifi.scheduledOff") : "";
+    }
+    function syncQr(data) {
+        var radios = data.radios || [];
+        var buttons = document.querySelectorAll("#radios .wifi-qr");
+        for (var i = 0; i < buttons.length && i < radios.length; i++) {
+            buttons[i].setAttribute("data-qr", radios[i].qr || "");
+            buttons[i].setAttribute("data-ssid", radios[i].ssid || "");
         }
     }
-    function paint(data) {
-        if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#clients")) return;
-        document.getElementById("enabled").checked = !!data.enabled;
-        document.getElementById("ssid").value = data.ssid || "";
-        document.getElementById("security").value = data.security || "wpa2";
-        document.getElementById("password").value = data.password || "";
-        document.getElementById("channel").value = String(data.channel || 0);
-        document.getElementById("hidden").checked = !!data.hidden;
-        syncPassword();
+    function paintLists(data) {
+        syncQr(data);
+        syncSchedule(data);
+        var mode = document.getElementById("acl-mode");
+        if (mode && document.activeElement !== mode && !aclHold) {
+            mode.value = data.acl === "accept" ? "accept" : "deny";
+            mode.setAttribute("data-current", mode.value);
+        }
+        if (dialogOpen() || typing()) return;
         var clients = data.clients || [];
+        var allowMode = data.acl === "accept";
         var rows = clients.map(function (item) {
-            var block = item.blocked
-                ? "<button type='button' class='layui-btn layui-btn-primary layui-btn-xs' data-act='unblock' data-mac='" + esc(item.mac) + "'>" + esc(I18n.t("wifi.unblock")) + "</button>"
-                : "<button type='button' class='layui-btn layui-btn-primary layui-btn-xs' data-act='block' data-mac='" + esc(item.mac) + "'>" + esc(I18n.t("wifi.block")) + "</button>";
-            return "<tr><td>" + esc(item.mac) + "</td><td>" + esc(item.ip || "-") + "</td><td>" + esc(item.name || "-") + "</td><td>" + esc(item.signal || "-") + "</td><td><input type='number' min='0' max='100000' value='" + (item.down || 0) + "' data-down='" + esc(item.mac) + "'></td><td><input type='number' min='0' max='100000' value='" + (item.up || 0) + "' data-up='" + esc(item.mac) + "'></td><td><div class='wifi-ops'><button type='button' class='layui-btn layui-btn-xs' data-act='limit' data-mac='" + esc(item.mac) + "'>" + esc(I18n.t("wifi.applyLimit")) + "</button>" + block + "<button type='button' class='layui-btn layui-btn-primary layui-btn-xs' data-act='kick' data-mac='" + esc(item.mac) + "'>" + esc(I18n.t("wifi.kick")) + "</button></div></td></tr>";
+            var actions = [
+                { act: "alias", mac: item.mac, label: I18n.t("wifi.alias"), extra: { alias: item.alias || "" } },
+                { act: "limit", mac: item.mac, label: I18n.t("wifi.applyLimit"), extra: { down: item.down || 0, up: item.up || 0 } },
+                { act: "reserve", mac: item.mac, label: I18n.t("wifi.reserve"), extra: { ip: item.ip || "" } },
+                allowMode
+                    ? { act: "allow", mac: item.mac, label: I18n.t("wifi.allow") }
+                    : { act: "block", mac: item.mac, label: I18n.t("wifi.block") },
+                { act: "kick", mac: item.mac, label: I18n.t("wifi.kick") }
+            ];
+            var shown = item.alias || item.name || "-";
+            return "<tr><td>" + esc(item.mac) + "</td><td>" + esc(item.ip || "-") + "</td><td title='" + esc(item.name || "") + "'>" + esc(shown) + "</td><td>" + esc(item.signal || "-") + "</td><td>" + esc(formatRate(item.rate_down)) + "</td><td>" + esc(formatRate(item.rate_up)) + "</td><td class='ops'>" + opsHtml(actions) + "</td></tr>";
         }).join("");
         var head = [I18n.t("wifi.col.mac"), "IP", I18n.t("wifi.col.name"), I18n.t("wifi.col.signal"), I18n.t("wifi.col.down"), I18n.t("wifi.col.up"), I18n.t("wifi.col.action")];
-        document.getElementById("clients").innerHTML = "<thead><tr>" + head.map(function (cell) { return "<th>" + esc(cell) + "</th>"; }).join("") + "</tr></thead><tbody>" + (rows || "<tr><td class='wifi-empty' colspan='7'>" + esc(I18n.t("wifi.none")) + "</td></tr>") + "</tbody>";
-        var banned = data.blacklist || [];
-        var banRows = banned.map(function (mac) {
-            return "<tr><td>" + esc(mac) + "</td><td><button type='button' class='layui-btn layui-btn-primary layui-btn-xs' data-act='unblock' data-mac='" + esc(mac) + "'>" + esc(I18n.t("wifi.unblock")) + "</button></td></tr>";
+        document.getElementById("clients").innerHTML = "<thead><tr>" + head.map(function (cell, index) { return "<th" + (index === head.length - 1 ? " class='ops'" : "") + ">" + esc(cell) + "</th>"; }).join("") + "</tr></thead><tbody>" + (rows || "<tr><td class='wifi-empty' colspan='7'>" + esc(I18n.t("wifi.none")) + "</td></tr>") + "</tbody>";
+        var view = mode && mode.value === "accept" ? "accept" : "deny";
+        var listed = view === "accept" ? (data.whitelist || []) : (data.blacklist || []);
+        var banRows = listed.map(function (mac) {
+            return "<tr><td>" + esc(mac) + "</td><td class='ops'>" + opsHtml([{ act: "unblock", mac: mac, label: I18n.t("wifi.unblock"), extra: { list: view } }]) + "</td></tr>";
         }).join("");
-        document.getElementById("blacklist").innerHTML = "<thead><tr><th>MAC</th><th>" + esc(I18n.t("wifi.col.action")) + "</th></tr></thead><tbody>" + (banRows || "<tr><td class='wifi-empty' colspan='2'>" + esc(I18n.t("wifi.none")) + "</td></tr>") + "</tbody>";
+        document.getElementById("acl-table").innerHTML = "<thead><tr><th>MAC</th><th class='ops'>" + esc(I18n.t("wifi.col.action")) + "</th></tr></thead><tbody>" + (banRows || "<tr><td class='wifi-empty' colspan='2'>" + esc(I18n.t("wifi.none")) + "</td></tr>") + "</tbody>";
+        var reserved = data.reservations || [];
+        var reserveRows = reserved.map(function (item) {
+            return "<tr><td>" + esc(item.mac) + "</td><td>" + esc(item.ip) + "</td><td class='ops'>" + iconBtn("unblock", item.mac, I18n.t("wifi.unblock"), { list: "reserve" }) + "</td></tr>";
+        }).join("");
+        document.getElementById("reserve-table").innerHTML = "<thead><tr><th>MAC</th><th>IP</th><th class='ops'>" + esc(I18n.t("wifi.col.action")) + "</th></tr></thead><tbody>" + (reserveRows || "<tr><td class='wifi-empty' colspan='3'>" + esc(I18n.t("wifi.none")) + "</td></tr>") + "</tbody>";
     }
-    function syncPassword() {
-        document.getElementById("password").disabled = document.getElementById("security").value === "open";
-    }
-    async function load() {
+    document.getElementById("acl-add").innerHTML = ICO.add;
+    document.getElementById("reserve-add").innerHTML = ICO.add;
+    document.getElementById("acl-add").title = I18n.t("wifi.add");
+    document.getElementById("reserve-add").title = I18n.t("wifi.add");
+    document.querySelectorAll(".wifi-tab").forEach(function (tab) {
+        tab.onclick = function () {
+            document.querySelectorAll(".wifi-tab").forEach(function (item) { item.classList.toggle("is-on", item === tab); });
+            document.getElementById("pane-acl").hidden = tab.getAttribute("data-tab") !== "acl";
+            document.getElementById("pane-reserve").hidden = tab.getAttribute("data-tab") !== "reserve";
+        };
+    });
+    document.getElementById("radios").addEventListener("click", function (event) {
+        var qr = event.target.closest && event.target.closest(".wifi-qr");
+        if (qr) { openQr(qr); return; }
+        var eye = event.target.closest && event.target.closest(".wifi-eye");
+        if (!eye) return;
+        var input = eye.parentElement.querySelector("input");
+        var shown = input.type === "password";
+        input.type = shown ? "text" : "password";
+        eye.classList.toggle("is-open", shown);
+        eye.title = I18n.t(shown ? "wifi.hide" : "wifi.show");
+    });
+    document.getElementById("radios").addEventListener("change", function (event) {
+        var block = event.target.closest && event.target.closest(".wifi-radio");
+        if (!block) return;
+        if (event.target.classList.contains("security")) syncBlock(block);
+        if (event.target.classList.contains("enabled")) syncRestart();
+        if (event.target.classList.contains("band")) fillChannel(block.querySelector(".channel"), event.target.value, 0);
+    });
+    document.getElementById("lan-gateway").addEventListener("change", fillLan);
+    document.getElementById("lan-mask").addEventListener("change", fillLan);
+    document.getElementById("egress").onchange = function () {
+        document.getElementById("nic-help").hidden = this.value !== "nic";
+    };
+    async function load(form) {
         var response = await fetch("/Home/Wifi/Status", { credentials: "same-origin" });
         var data = await response.json();
         if (data.error === "error.session") { window.top.location.href = "/login"; return; }
-        if (data.error) { document.getElementById("ap-error").textContent = explain(data); return; }
-        document.getElementById("ap-error").textContent = "";
-        paint(data);
+        if (data.error) { toast(explain(data), false); return; }
+        lastData = data;
+        if (form) paintForm(data);
+        paintLists(data);
     }
-    async function post(url, body) {
-        var response = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        var data = await response.json();
-        if (data.error === "error.session") { window.top.location.href = "/login"; return; }
+    async function runAp(button, pending, done, job) {
+        if (busy) return;
+        busy = true;
+        var previous = button.textContent;
+        button.disabled = true;
+        document.getElementById("btn-save").disabled = true;
+        restartButtons().forEach(function (item) { item.disabled = true; });
+        button.textContent = pending;
+        switchesLocked(true);
+        var data = null;
+        try {
+            var response = await job();
+            data = await response.json();
+            if (data.error === "error.session") { window.top.location.href = "/login"; return; }
+            if (data.error) toast(explain(data), false);
+            else toast(done, true);
+        } catch (err) {
+            toast(I18n.t("error.wifi.fail"), false);
+        } finally {
+            button.textContent = previous;
+            button.disabled = false;
+            document.getElementById("btn-save").disabled = false;
+            restartButtons().forEach(function (item) { item.disabled = false; });
+            switchesLocked(false);
+            busy = false;
+            if (data && data.error) await load(true);
+            else {
+                syncRestart();
+                await load(false);
+            }
+        }
+    }
+    async function post(url, body, done) {
+        var response = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+        var data = {};
+        try { data = await response.json(); } catch (err) { data = { error: "error.wifi.fail" }; }
+        if (data.error === "error.session") { window.top.location.href = "/login"; return data; }
         if (data.error) toast(explain(data), false);
-        else toast(I18n.t("wifi.saved"), true);
-        await load();
+        else toast(done || I18n.t("wifi.saved"), true);
+        await load(false);
+        return data;
     }
-    document.getElementById("security").onchange = syncPassword;
-    document.getElementById("btn-save").onclick = function () {
-        post("/Home/Wifi/Save", {
-            enabled: document.getElementById("enabled").checked,
-            ssid: document.getElementById("ssid").value.trim(),
-            password: document.getElementById("password").value,
-            security: document.getElementById("security").value,
-            channel: Number(document.getElementById("channel").value) || 0,
-            hidden: document.getElementById("hidden").checked
+    document.getElementById("btn-save").onclick = function () { applyForm(); };
+    function applyForm() {
+        runAp(document.getElementById("btn-save"), I18n.t("wifi.saving"), I18n.t("wifi.applied"), function () {
+            return fetch("/Home/Wifi/Save", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(formBody())
+            });
         });
+    }
+    document.getElementById("radios").addEventListener("click", function (event) {
+        var button = event.target.closest && event.target.closest(".btn-restart");
+        if (!button || button.hidden || button.disabled) return;
+        runAp(button, I18n.t("wifi.restarting"), I18n.t("wifi.restarted"), function () {
+            return fetch("/Home/Wifi/Restart", { method: "POST", credentials: "same-origin" });
+        });
+    });
+    function closeDialog(id) { document.getElementById(id).hidden = true; }
+    document.getElementById("limit-cancel").onclick = function () { closeDialog("limit-dialog"); };
+    document.getElementById("alias-cancel").onclick = function () { closeDialog("alias-dialog"); };
+    document.getElementById("reserve-cancel").onclick = function () { closeDialog("reserve-dialog"); };
+    document.getElementById("qr-close").onclick = function () { closeDialog("qr-dialog"); };
+    document.getElementById("confirm-cancel").onclick = function () { confirmJob = null; closeDialog("confirm-dialog"); };
+    document.getElementById("confirm-ok").onclick = function () {
+        var job = confirmJob;
+        confirmJob = null;
+        closeDialog("confirm-dialog");
+        if (job) job();
+    };
+    ["limit-dialog", "alias-dialog", "reserve-dialog", "qr-dialog", "confirm-dialog"].forEach(function (id) {
+        document.getElementById(id).onclick = function (event) {
+            if (event.target !== this) return;
+            if (id === "confirm-dialog") confirmJob = null;
+            this.hidden = true;
+        };
+    });
+    document.getElementById("limit-save").onclick = function () {
+        var down = Number(document.getElementById("limit-down").value) || 0;
+        var up = Number(document.getElementById("limit-up").value) || 0;
+        closeDialog("limit-dialog");
+        post("/Home/Wifi/Client", { mac: limitMac, action: "limit", down: down, up: up });
+    };
+    document.getElementById("alias-save").onclick = function () {
+        var mac = document.getElementById("alias-mac").value;
+        var name = document.getElementById("alias-name").value;
+        closeDialog("alias-dialog");
+        post("/Home/Wifi/Alias", { mac: mac, name: name });
+    };
+    document.getElementById("reserve-save").onclick = function () {
+        var mac = document.getElementById("reserve-mac").value;
+        var ip = document.getElementById("reserve-ip").value.trim();
+        closeDialog("reserve-dialog");
+        post("/Home/Wifi/Reserve", { action: "add", mac: mac, ip: ip });
+    };
+    document.getElementById("acl-add").onclick = function () {
+        var input = document.getElementById("acl-mac");
+        var mac = input.value.trim();
+        var list = document.getElementById("acl-mode").value === "accept" ? "accept" : "deny";
+        var wasEmpty = list === "accept" && (!lastData || !(lastData.whitelist || []).length);
+        post("/Home/Wifi/Acl", { action: "add", mac: mac, mode: list }).then(function (data) {
+            if (!data || data.error) return;
+            input.value = "";
+            if (wasEmpty) {
+                ask(I18n.t("wifi.whitelistAsk"), function () {
+                    aclHold = false;
+                    post("/Home/Wifi/Acl", { action: "mode", mode: "accept", mac: "" }, I18n.t("wifi.applied"));
+                });
+            }
+        });
+    };
+    document.getElementById("reserve-add").onclick = function () {
+        var macInput = document.getElementById("reserve-mac-input");
+        var ipInput = document.getElementById("reserve-ip-input");
+        post("/Home/Wifi/Reserve", { action: "add", mac: macInput.value.trim(), ip: ipInput.value.trim() }).then(function (data) {
+            if (!data || data.error) return;
+            macInput.value = "";
+            ipInput.value = "";
+        });
+    };
+    document.getElementById("acl-mode").onchange = function () {
+        var select = this;
+        var next = select.value;
+        var server = (lastData && lastData.acl) || "deny";
+        if (next === "accept") {
+            if (!lastData || !(lastData.whitelist || []).length) {
+                aclHold = true;
+                if (lastData) paintLists(lastData);
+                return;
+            }
+            select.value = server;
+            ask(I18n.t("wifi.whitelistAsk"), function () {
+                aclHold = false;
+                select.value = "accept";
+                post("/Home/Wifi/Acl", { action: "mode", mode: "accept", mac: "" }, I18n.t("wifi.applied"));
+            });
+            return;
+        }
+        aclHold = false;
+        if (server !== "deny") post("/Home/Wifi/Acl", { action: "mode", mode: "deny", mac: "" }, I18n.t("wifi.applied"));
+        else if (lastData) paintLists(lastData);
     };
     document.querySelector(".wifi-page").addEventListener("click", function (event) {
         var button = event.target.closest && event.target.closest("[data-act]");
-        if (!button) return;
+        if (!button || (button.closest(".wifi-dialog"))) return;
         var mac = button.getAttribute("data-mac");
         var action = button.getAttribute("data-act");
-        var down = 0;
-        var up = 0;
-        if (action === "limit") {
-            var downInput = document.querySelector("[data-down='" + mac + "']");
-            var upInput = document.querySelector("[data-up='" + mac + "']");
-            down = Number(downInput && downInput.value) || 0;
-            up = Number(upInput && upInput.value) || 0;
+        if (action === "limit") { openLimit(mac, button.getAttribute("data-down"), button.getAttribute("data-up")); return; }
+        if (action === "alias") { openAlias(mac, button.getAttribute("data-alias")); return; }
+        if (action === "reserve") { openReserve(mac, button.getAttribute("data-ip")); return; }
+        if (action === "unblock") {
+            var list = button.getAttribute("data-list");
+            if (list === "reserve") post("/Home/Wifi/Reserve", { action: "remove", mac: mac, ip: "" });
+            else post("/Home/Wifi/Acl", { action: "remove", mac: mac, mode: list || "deny" });
+            return;
         }
-        post("/Home/Wifi/Client", { mac: mac, action: action, down: down, up: up });
+        if (action === "block") {
+            ask(I18n.t("wifi.blockAsk", { mac: mac }), function () {
+                dropClient(mac);
+                post("/Home/Wifi/Client", { mac: mac, action: "block", down: 0, up: 0 });
+            });
+            return;
+        }
+        if (action === "kick") dropClient(mac);
+        post("/Home/Wifi/Client", { mac: mac, action: action, down: 0, up: 0 });
     });
-    fillChannels();
-    syncPassword();
-    load();
-    setInterval(load, 5000);
+    load(true);
+    setInterval(function () { if (!busy) load(false); }, 5000);
 </script>
 </body>
 </html>

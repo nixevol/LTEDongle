@@ -1,0 +1,50 @@
+{
+  "version": "1.1",
+  "schemes": [
+    {
+      "id": "qcom-rpmsg-diag-nv550",
+      "family": "qualcomm-nv550",
+      "level": "nv",
+      "transport": "rpmsg-diag",
+      "compatible": ["qcom,msm8916", "qcom,msm8909"],
+      "endpoint": "DIAG",
+      "nv_item": 550,
+      "spc": "000000"
+    },
+    {
+      "id": "qcom-tty-hdlc-nv550",
+      "family": "qualcomm-nv550",
+      "level": "nv",
+      "transport": "tty-hdlc",
+      "compatible": ["qcom,msm8916", "qcom,msm8909"],
+      "endpoint": "DIAG",
+      "nv_item": 550,
+      "spc": "000000"
+    },
+    {
+      "id": "mtk-at-egmr",
+      "family": "mediatek-at",
+      "level": "runtime",
+      "transport": "at",
+      "compatible": ["mediatek"],
+      "models": ["MT"],
+      "read": ["AT+CGSN", "AT+EGMR=0,7"],
+      "write": "AT+EGMR=1,7,\"{imei}\""
+    },
+    {
+      "id": "qmi-read",
+      "family": "generic",
+      "level": "read",
+      "generic": true,
+      "transport": "qmi"
+    },
+    {
+      "id": "at-read",
+      "family": "generic",
+      "level": "read",
+      "generic": true,
+      "transport": "at",
+      "read": ["AT+CGSN", "AT+GSN"]
+    }
+  ]
+}

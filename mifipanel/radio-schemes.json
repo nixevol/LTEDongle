@@ -1,0 +1,23 @@
+{
+  "version": "1.0",
+  "schemes": [
+    {
+      "id": "mm-generic",
+      "transport": "mm",
+      "generic": true,
+      "bands": true,
+      "access": true,
+      "neighbors": true,
+      "apn": true
+    },
+    {
+      "id": "qcom-qmi-nas",
+      "transport": "qmi",
+      "plugins": ["qcom", "qcom-soc"],
+      "bands": true,
+      "access": true,
+      "neighbors": true,
+        "apn": true
+    }
+  ]
+}

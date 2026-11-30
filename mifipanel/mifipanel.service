@@ -7,7 +7,7 @@ Wants=ModemManager.service
 ExecStart=/usr/local/bin/mifipanel
 Environment=MIFIPANEL_DATA=/var/lib/mifipanel
 Environment=MIFIPANEL_WEB=/usr/local/share/mifipanel/web
-Environment=PATH=/usr/bin:/bin
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Restart=on-failure
 RestartSec=2
 

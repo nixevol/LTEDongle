@@ -71,6 +71,10 @@ pub struct SavedSms {
     pub text: String,
 }
 
+/// 历史收信和“已转发”记录各留最近这么多条，免得文件无限变大。
+const HISTORY_MAX: usize = 2000;
+const FORWARDED_MAX: usize = 500;
+
 pub struct Store {
     root: PathBuf,
     pub settings: Settings,
@@ -85,12 +89,19 @@ impl Store {
 
     pub fn open(root: PathBuf) -> Result<Self, String> {
         fs::create_dir_all(&root).map_err(|err| err.to_string())?;
-        let settings = if settings_path(&root).is_file() {
-            read_json(&settings_path(&root))?
-        } else {
-            let settings = Settings::fresh();
-            write_json(&settings_path(&root), &settings)?;
-            settings
+        let path = settings_path(&root);
+        let settings = match read_json::<Settings>(&path) {
+            Ok(settings) => settings,
+            Err(err) => {
+                // 文件坏了也要能启动，否则面板打不开，用户连修的地方都没有。坏文件留一份备查。
+                if path.is_file() {
+                    eprintln!("配置文件读不出来（{err}），已恢复为初始配置，原文件另存为 settings.json.bad");
+                    let _ = fs::rename(&path, root.join("settings.json.bad"));
+                }
+                let settings = Settings::fresh();
+                write_json(&path, &settings)?;
+                settings
+            }
         };
         let history = if history_path(&root).is_file() {
             read_json(&history_path(&root)).unwrap_or_default()
@@ -126,6 +137,10 @@ impl Store {
             return Ok(false);
         }
         self.history.push(item);
+        if self.history.len() > HISTORY_MAX {
+            let extra = self.history.len() - HISTORY_MAX;
+            self.history.drain(..extra);
+        }
         write_json(&history_path(&self.root), &self.history)?;
         Ok(true)
     }
@@ -135,9 +150,53 @@ impl Store {
         write_json(&history_path(&self.root), &self.history)
     }
 
+    /// 一次删掉多条历史收信，只写一次盘。没找到的编号算失败。
+    pub fn delete_history_ids(&mut self, ids: &[String]) -> Result<(usize, usize), String> {
+        let mut success = 0usize;
+        let mut failed = 0usize;
+        let mut remove = Vec::new();
+        for id in ids {
+            if self.history.iter().any(|item| item.sid == *id) && !remove.iter().any(|seen| seen == id) {
+                remove.push(id.clone());
+                success += 1;
+            } else {
+                failed += 1;
+            }
+        }
+        if remove.is_empty() {
+            return Ok((success, failed));
+        }
+        let backup = self.history.clone();
+        self.history.retain(|item| !remove.iter().any(|id| id == &item.sid));
+        if let Err(err) = write_json(&history_path(&self.root), &self.history) {
+            self.history = backup;
+            return Err(err);
+        }
+        Ok((success, failed))
+    }
+
+    /// 清空历史收信，只写一次盘。本来就是空的则不写。
+    pub fn clear_history(&mut self) -> Result<usize, String> {
+        let removed = self.history.len();
+        if removed == 0 {
+            return Ok(0);
+        }
+        let backup = self.history.clone();
+        self.history.clear();
+        if let Err(err) = write_json(&history_path(&self.root), &self.history) {
+            self.history = backup;
+            return Err(err);
+        }
+        Ok(removed)
+    }
+
     pub fn mark_forwarded(&mut self, sid: &str) -> Result<(), String> {
         if !self.forwarded.iter().any(|item| item == sid) {
             self.forwarded.push(sid.to_string());
+        }
+        if self.forwarded.len() > FORWARDED_MAX {
+            let extra = self.forwarded.len() - FORWARDED_MAX;
+            self.forwarded.drain(..extra);
         }
         write_json(&forwarded_path(&self.root), &self.forwarded)
     }
@@ -200,7 +259,29 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, String> {
 
 fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|err| err.to_string())?;
-    fs::write(path, text).map_err(|err| err.to_string())
+    write_atomic(path, text.as_bytes()).map_err(|err| err.to_string())
+}
+
+/// 先写到旁边的临时文件、落盘，再改名顶替。随身 WiFi 随时会被拔电，直接覆盖写到一半就是个坏文件。
+pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("data");
+    let tmp = path.with_file_name(format!(".{name}.tmp"));
+    {
+        let mut file = fs::File::create(&tmp)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = file.set_permissions(fs::Permissions::from_mode(0o600));
+        }
+        file.write_all(data)?;
+        file.sync_all()?;
+    }
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -220,6 +301,41 @@ mod tests {
         assert!(!store.remember(SavedSms { sid: "1".into(), tel: "1".into(), text: "b".into() }).unwrap());
         store.delete_history("1").unwrap();
         assert!(store.history.is_empty());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn history_batch_delete_and_clear_write_the_file_once() {
+        let root = std::env::temp_dir().join(format!("mifipanel-hist-batch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let mut store = Store::open(root.clone()).unwrap();
+        for sid in ["a", "b", "c"] {
+            store.remember(SavedSms { sid: sid.into(), tel: sid.into(), text: "body".into() }).unwrap();
+        }
+        let (ok, failed) = store.delete_history_ids(&["a".into(), "b".into(), "missing".into()]).unwrap();
+        assert_eq!((ok, failed), (2, 1));
+        assert_eq!(store.history.len(), 1);
+        let again = Store::open(root.clone()).unwrap();
+        assert_eq!(again.history.len(), 1);
+        assert_eq!(again.history[0].sid, "c");
+        drop(again);
+        let removed = store.clear_history().unwrap();
+        assert_eq!(removed, 1);
+        assert!(store.history.is_empty());
+        assert!(Store::open(root.clone()).unwrap().history.is_empty());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_broken_settings_file_does_not_stop_startup() {
+        let root = std::env::temp_dir().join(format!("mifipanel-broken-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(settings_path(&root), "{\"username\": \"adm").unwrap();
+        let store = Store::open(root.clone()).unwrap();
+        assert!(store.check_password("admin", "admin"));
+        assert!(root.join("settings.json.bad").is_file());
+        assert!(read_json::<Settings>(&settings_path(&root)).is_ok());
         let _ = fs::remove_dir_all(root);
     }
 }

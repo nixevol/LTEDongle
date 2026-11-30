@@ -22,6 +22,12 @@
       "target": "_self"
     },
     {
+      "title": "nav.traffic",
+      "icon": "fa fa-bar-chart",
+      "href": "/Home/Traffic",
+      "target": "_self"
+    },
+    {
       "title": "nav.imei",
       "icon": "fa fa-barcode",
       "href": "/Home/Imei",
@@ -50,8 +56,21 @@
         { "title": "nav.telegram", "href": "/Home/TGBotfoward", "icon": "fa fa-telegram", "target": "_self" },
         { "title": "nav.dingtalk", "href": "/Home/DDBotfoward", "icon": "fa fa-commenting", "target": "_self" },
         { "title": "nav.wechat", "href": "/Home/Wechatfoward", "icon": "fa fa-wechat", "target": "_self" },
-        { "title": "nav.pushplus", "href": "/Home/PushPlusfoward", "icon": "fa fa-bell-o", "target": "_self" }
+        { "title": "nav.pushplus", "href": "/Home/PushPlusfoward", "icon": "fa fa-bell-o", "target": "_self" },
+        { "title": "nav.forwardLog", "href": "/Home/ForwardLog", "icon": "fa fa-list-alt", "target": "_self" }
       ]
+    },
+    {
+      "title": "nav.system",
+      "icon": "fa fa-desktop",
+      "href": "/Home/System",
+      "target": "_self"
+    },
+    {
+      "title": "nav.settings",
+      "icon": "fa fa-cog",
+      "href": "/Home/Settings",
+      "target": "_self"
     }
   ]
 }

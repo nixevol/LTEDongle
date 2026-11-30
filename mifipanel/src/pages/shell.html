@@ -16,12 +16,12 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="format-detection" content="telephone=no">
-    <link rel="icon" href="/layuimini/images/favicon.ico">
+    <link rel="icon" href="/layuimini/images/favicon.svg">
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
     <link rel="stylesheet" href="/layuimini/css/layuimini.css?v=2.0.4.2" media="all">
     <link rel="stylesheet" href="/layuimini/css/themes/default.css" media="all">
     <link rel="stylesheet" href="/layuimini/lib/font-awesome-4.7.0/css/font-awesome.min.css" media="all">
-    <script src="/i18n/i18n.js"></script>
+    <script src="/i18n/i18n.js?v=18"></script>
     <!--[if lt IE 9]>
     <script src="https://cdn.staticfile.org/html5shiv/r29/html5.min.js"></script>
     <script src="https://cdn.staticfile.org/respond.js/1.4.2/respond.min.js"></script>
@@ -159,7 +159,7 @@ layui.use(['jquery', 'layer', 'miniAdmin'], function () {
 
     var originalGet = $.getJSON;
     $.getJSON = function (url, callback) {
-        if (String(url).indexOf("init.json") >= 0 && window.I18n) {
+        if (window.I18n && (String(url).indexOf("init.json") >= 0 || String(url).indexOf("/Home/Menu") >= 0)) {
             return originalGet.call(this, url, function (data) {
                 function walk(items) {
                     (items || []).forEach(function (item) {
@@ -189,7 +189,7 @@ layui.use(['jquery', 'layer', 'miniAdmin'], function () {
     });
     fetch("/Home/Language", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang: I18n.lang }) }).catch(function () {});
     var options = {
-            iniUrl: "/layuimini/api/init.json?v=5",// 初始化接口
+            iniUrl: "/Home/Menu?v=8",// 初始化接口
             clearUrl: "/layuimini/api/clear.json", // 缓存清理接口
             urlHashLocation: true,      // 是否打开hash定位
             bgColorDefault: false,      // 主题默认配置
@@ -200,6 +200,13 @@ layui.use(['jquery', 'layer', 'miniAdmin'], function () {
             maxTabNum: 20,              // 最大的tab打开数量
         };
         miniAdmin.render(options);
+        fetch("/api/system/setup", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (data) {
+            if (!data || data.done || data.error || window.__mifipanelSetup) return;
+            window.__mifipanelSetup = true;
+            var width = Math.min(420, window.innerWidth - 32);
+            var height = Math.min(300, window.innerHeight - 32);
+            layer.open({ type: 2, title: false, closeBtn: 0, shadeClose: false, area: [width + "px", height + "px"], content: "/Home/Setup" });
+        }).catch(function () {});
 
 
         $('.login-out').on("click", function () {

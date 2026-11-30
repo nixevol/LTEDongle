@@ -87,6 +87,12 @@ body {
     min-width: 72px;
 }
 
+.layui-table-view { max-width: 100%; }
+.layui-table-body {
+    max-height: min(420px, 52vh) !important;
+    overflow: auto !important;
+}
+
 @media (max-width: 720px) {
     body { margin: 8px; }
     .layuimini-main { margin: 8px; }
@@ -103,10 +109,37 @@ body {
     .layuimini-form .layui-input-block {
         margin-left: 0 !important;
     }
+    /* 手机上保存、发送这类按钮保持自己的宽度，靠右排在表单底部，不占一整行。 */
+    .layui-form-item .layui-input-block:has(> .layui-btn) {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px;
+    }
     .layui-form-item .layui-input-block > .layui-btn {
-        display: block;
-        width: 100%;
-        margin: 0 0 8px !important;
+        width: auto;
+        margin: 0 !important;
+    }
+    /* 开关和它的标题保持在同一行：标题在左，开关在右。 */
+    .layuimini-form > .layui-form-item:has(.layui-form-switch),
+    .layuimini-form > .layui-form-item:has(input[lay-skin="switch"]) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .layuimini-form > .layui-form-item:has(.layui-form-switch) > .layui-form-label,
+    .layuimini-form > .layui-form-item:has(input[lay-skin="switch"]) > .layui-form-label {
+        padding: 0;
+        flex: 1 1 auto;
+    }
+    .layuimini-form > .layui-form-item:has(.layui-form-switch) > .layui-input-block,
+    .layuimini-form > .layui-form-item:has(input[lay-skin="switch"]) > .layui-input-block {
+        flex: none;
+        min-height: 0;
+    }
+    .layuimini-form > .layui-form-item:has(.layui-form-switch) .layui-form-switch {
+        margin-top: 0;
     }
     .table-search-fieldset { padding: 8px; }
     .layui-form-pane .layui-inline,

@@ -15,7 +15,7 @@ mod adb;
 mod profile;
 
 use profile::{chip_matches, display, load_all, remember, remembered, Profile};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::os::windows::process::CommandExt;
@@ -26,7 +26,18 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const COLUMNS: [&str; 7] = ["", "序列号", "芯片型号", "端口", "硬盘", "状态", "进度"];
-const ADB_COLUMNS: [&str; 8] = ["序列号", "芯片型号", "端口", "CPU", "内存", "硬盘", "系统版本", "标记"];
+const ADB_COLUMNS: [&str; 10] = [
+    "序列号",
+    "芯片型号",
+    "端口",
+    "CPU",
+    "内存",
+    "硬盘",
+    "系统版本",
+    "面板版本",
+    "标记",
+    "状态",
+];
 const DONE: &str = "写入完成，设备正在重启进入系统";
 const WAIT: &str = "请拔出设备后重新按复位键接入电脑";
 const INSTALLING_DRIVER: &str = "正在安装驱动，请稍后";
@@ -80,6 +91,9 @@ enum EventMsg {
     Finished(String, &'static str),
     Failed(String, String),
     Driver(String),
+    AdbStatus(String, String),
+    AdbVersion(String, String),
+    AdbSummary(String),
 }
 
 struct WorkerOut {
@@ -112,6 +126,8 @@ struct Claim {
     stage: ClaimStage,
     since: Instant,
     token: String,
+    install_panel: bool,
+    tries: u8,
 }
 
 fn app_dir() -> PathBuf {
@@ -500,9 +516,8 @@ fn execute(location: &str, port: &str, known_serial: &str, kind: JobKind, full: 
     };
     let backup_efs = kind == JobKind::Backup || parts;
     let do_backup = backup_efs || full;
-    let mut restore_dir = String::new();
+    let mut dest = String::new();
     if do_backup {
-        confirm_port(location, &profile.vid, &profile.pid)?;
         let serial = if !info.serial.is_empty() {
             info.serial
         } else if !known_serial.is_empty() {
@@ -512,34 +527,45 @@ fn execute(location: &str, port: &str, known_serial: &str, kind: JobKind, full: 
         };
         let folder = backup_root().join(&serial).join(stamp());
         std::fs::create_dir_all(&folder).map_err(|err| err.to_string())?;
-        let dest = folder.to_string_lossy().to_string();
-        let mut backup_args = vec!["backup", "--port", port, "--dest", dest.as_str()];
-        if full {
-            backup_args.push("--full");
-        }
-        if !backup_efs {
-            backup_args.push("--no-efs");
-        }
-        let status = if full && !backup_efs { "正在备份整盘" } else { "备份中" };
-        let _ = tx.send(EventMsg::Status(location.to_string(), status.into()));
-        run_worker(&profile_args(profile, &backup_args), tx, location)?;
-        if kind == JobKind::Backup {
-            return Ok("backup");
-        }
-        if backup_efs {
-            restore_dir = dest;
-        }
+        dest = folder.to_string_lossy().to_string();
     }
     confirm_port(location, &profile.vid, &profile.pid)?;
-    let _ = tx.send(EventMsg::Status(location.to_string(), "写入中".into()));
     let _ = tx.send(EventMsg::Progress(location.to_string(), 0));
-    let mut flash_args = vec!["flash", "--port", port, "--chip", chip_serial.as_str()];
-    if !restore_dir.is_empty() {
-        flash_args.push("--dest");
-        flash_args.push(restore_dir.as_str());
+    if kind == JobKind::Backup {
+        let status = if full && !backup_efs { "正在备份整盘" } else { "备份中" };
+        let _ = tx.send(EventMsg::Status(location.to_string(), status.into()));
+        run_worker(&profile_args(profile, &job_args("backup", port, "", &dest, full, backup_efs, false)), tx, location)?;
+        return Ok("backup");
     }
-    run_worker(&profile_args(profile, &flash_args), tx, location)?;
+    // 备份和刷入放在同一次连接里做。分成两次的话，备份结束后芯片停在引导程序里，
+    // 第二次连接它不一定还肯答话，整台设备就得重新上电进 9008。
+    let status = if do_backup { "备份中" } else { "写入中" };
+    let _ = tx.send(EventMsg::Status(location.to_string(), status.into()));
+    run_worker(&profile_args(profile, &job_args("flash", port, &chip_serial, &dest, full, backup_efs, do_backup)), tx, location)?;
     Ok("flash")
+}
+
+/// 交给 worker 的参数。dest 为空表示既不备份也不写回校准分区。
+fn job_args<'a>(command: &'a str, port: &'a str, chip: &'a str, dest: &'a str, full: bool, backup_efs: bool, backup_first: bool) -> Vec<&'a str> {
+    let mut args = vec![command, "--port", port];
+    if !chip.is_empty() {
+        args.push("--chip");
+        args.push(chip);
+    }
+    if !dest.is_empty() {
+        args.push("--dest");
+        args.push(dest);
+        if full {
+            args.push("--full");
+        }
+        if !backup_efs {
+            args.push("--no-efs");
+        }
+        if backup_first {
+            args.push("--backup");
+        }
+    }
+    args
 }
 
 fn can_operate(dev: &Device) -> bool {
@@ -578,6 +604,9 @@ fn main() {
     let devices = Arc::new(Mutex::new(Vec::<Device>::new()));
     let adb_devices = Arc::new(Mutex::new(Vec::<adb::AdbDevice>::new()));
     let adb_refresh = Arc::new(AtomicBool::new(true));
+    let adb_installing = Arc::new(AtomicBool::new(false));
+    let adb_notes = Arc::new(Mutex::new(HashMap::<String, String>::new()));
+    let adb_versions = Arc::new(Mutex::new(HashMap::<String, String>::new()));
     let claims = Arc::new(Mutex::new(Vec::<Claim>::new()));
     let (adb_tx, adb_rx) = mpsc::channel::<Vec<adb::AdbDevice>>();
     let queue: Arc<Mutex<VecDeque<Job>>> = Arc::new(Mutex::new(VecDeque::new()));
@@ -767,6 +796,12 @@ fn main() {
         .with_size(300, 28)
         .with_label("同时备份整盘 eMMC");
     full.set_label_size(15);
+    let mut install_panel = CheckButton::default()
+        .with_pos(490, 560)
+        .with_size(300, 28)
+        .with_label("刷入后自动安装 MiFiPanel");
+    install_panel.set_label_size(15);
+    install_panel.set_value(true);
     let mut batch_btn = Button::default()
         .with_pos(804, 496)
         .with_size(160, 60)
@@ -776,7 +811,7 @@ fn main() {
     page_edl.end();
     let mut page_adb = Group::new(8, 52, 964, 576, "ADB设备");
     page_adb.set_label_size(15);
-    let mut adb_table = TableRow::new(16, 88, 948, 520, "");
+    let mut adb_table = TableRow::new(16, 88, 948, 468, "");
     adb_table.set_cols(ADB_COLUMNS.len() as i32);
     adb_table.set_rows(0);
     adb_table.set_col_header(true);
@@ -784,12 +819,15 @@ fn main() {
     adb_table.set_row_header(false);
     adb_table.set_row_height_all(28);
     adb_table.set_col_resize(true);
-    adb_table.set_col_resize_min(48);
-    adb_table.set_type(TableRowSelectMode::Single);
-    for (index, width) in [130, 100, 180, 52, 80, 90, 196, 90].into_iter().enumerate() {
+    adb_table.set_col_resize_min(40);
+    adb_table.set_type(TableRowSelectMode::Multi);
+    for (index, width) in [112, 88, 136, 40, 58, 64, 120, 78, 58, 194].into_iter().enumerate() {
         adb_table.set_col_width(index as i32, width);
     }
     adb_table.end();
+    let mut adb_status = Frame::default().with_pos(16, 564).with_size(948, 40).with_label("");
+    adb_status.set_label_size(15);
+    adb_status.set_align(Align::Left | Align::Inside | Align::Wrap);
     let adb_draw = Arc::clone(&adb_devices);
     adb_table.draw_cell(move |table, ctx, row, col, x, y, w, h| {
         match ctx {
@@ -949,15 +987,30 @@ fn main() {
     }
     {
         let adb_refresh = Arc::clone(&adb_refresh);
+        let adb_installing = Arc::clone(&adb_installing);
         let claims = Arc::clone(&claims);
         let tx = tx.clone();
         thread::spawn(move || loop {
             let _manual = adb_refresh.swap(false, Ordering::SeqCst);
             let found = adb::list_devices();
-            advance_claims(&found, &claims, &tx);
-            if adb_tx.send(found).is_err() {
+            if adb_tx.send(found.clone()).is_err() {
                 break;
             }
+            // 版本单独查。列表先出来，一台读不到也不挡住其它设备。
+            if !adb_installing.load(Ordering::SeqCst) {
+                for device in &found {
+                    if adb_installing.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    if !device.probed {
+                        continue;
+                    }
+                    if let Some(version) = adb::read_panel_version(device) {
+                        let _ = tx.send(EventMsg::AdbVersion(adb::track_key(device), version));
+                    }
+                }
+            }
+            advance_claims(&found, &claims, &tx);
             let mut waited = 0;
             while waited < 2000 {
                 if adb_refresh.load(Ordering::SeqCst) {
@@ -1023,6 +1076,8 @@ fn main() {
         let devices = Arc::clone(&devices);
         let selected = Arc::clone(&selected);
         let adb_refresh = Arc::clone(&adb_refresh);
+        let adb_installing = Arc::clone(&adb_installing);
+        let tx = tx.clone();
         move |table, ev| {
             if ev != Event::Released || app::event_button() != MouseButton::Right as i32 {
                 return false;
@@ -1034,11 +1089,21 @@ fn main() {
             if ctx != TableContext::Cell || row < 0 {
                 return false;
             }
-            let _ = table.select_row(row, TableRowSelectFlag::Select);
+            let chosen = chosen_adb(table, &adb_devices, row);
             let Some(device) = adb_devices.lock().unwrap().get(row as usize).cloned() else {
                 return true;
             };
-            adb_popup(&device, &devices, &selected, &adb_refresh, pointer_x, pointer_y);
+            adb_popup(
+                &device,
+                &chosen,
+                &devices,
+                &selected,
+                &adb_refresh,
+                &adb_installing,
+                &tx,
+                pointer_x,
+                pointer_y,
+            );
             true
         }
     });
@@ -1055,6 +1120,10 @@ fn main() {
         let adb_devices = Arc::clone(&adb_devices);
         let claims = Arc::clone(&claims);
         let selected = Arc::clone(&selected);
+        let install_after = install_panel.clone();
+        let adb_notes = Arc::clone(&adb_notes);
+        let adb_versions = Arc::clone(&adb_versions);
+        let mut adb_status = adb_status.clone();
         move |handle| {
             while let Ok((found, manual)) = scan_rx.try_recv() {
                 let Some(found) = found else {
@@ -1086,23 +1155,48 @@ fn main() {
                 }
             }
             while let Ok(found) = adb_rx.try_recv() {
-                *adb_devices.lock().unwrap() = found;
+                let notes = adb_notes.lock().unwrap();
+                let versions = adb_versions.lock().unwrap();
+                *adb_devices.lock().unwrap() = overlay_adb(found, &notes, &versions);
+                drop(versions);
+                drop(notes);
                 refresh_adb_table(&mut adb_table, &adb_devices);
                 refresh_btn.activate();
             }
             while let Ok(msg) = rx.try_recv() {
-                if let EventMsg::Driver(text) = msg {
-                    driver_label.set_label(&text);
-                    driver_label.redraw();
-                } else {
-                    let flashed = match &msg {
-                        EventMsg::Finished(location, "flash") => Some(location.clone()),
-                        _ => None,
-                    };
-                    let chip = selected.lock().unwrap().chip.clone();
-                    apply(&devices, msg, &chip);
-                    if let Some(location) = flashed {
-                        begin_claim(&location, &devices, &adb_devices, &claims, &selected);
+                match msg {
+                    EventMsg::Driver(text) => {
+                        driver_label.set_label(&text);
+                        driver_label.redraw();
+                    }
+                    EventMsg::AdbStatus(key, status) => {
+                        adb_notes.lock().unwrap().insert(key.clone(), status.clone());
+                        if let Some(dev) = adb_devices.lock().unwrap().iter_mut().find(|dev| adb::track_key(dev) == key) {
+                            dev.status = status;
+                        }
+                        adb_table.redraw();
+                    }
+                    EventMsg::AdbVersion(key, version) => {
+                        adb_versions.lock().unwrap().insert(key.clone(), version.clone());
+                        if let Some(dev) = adb_devices.lock().unwrap().iter_mut().find(|dev| adb::track_key(dev) == key) {
+                            dev.panel_version = version;
+                        }
+                        adb_table.redraw();
+                    }
+                    EventMsg::AdbSummary(text) => {
+                        adb_status.set_label(&text);
+                        adb_status.redraw();
+                    }
+                    other => {
+                        let flashed = match &other {
+                            EventMsg::Finished(location, "flash") => Some(location.clone()),
+                            _ => None,
+                        };
+                        let chip = selected.lock().unwrap().chip.clone();
+                        apply(&devices, other, &chip);
+                        if let Some(location) = flashed {
+                            begin_claim(&location, &devices, &adb_devices, &claims, &selected, install_after.value());
+                        }
                     }
                 }
             }
@@ -1330,6 +1424,7 @@ fn begin_claim(
     adb_devices: &Arc<Mutex<Vec<adb::AdbDevice>>>,
     claims: &Arc<Mutex<Vec<Claim>>>,
     selected: &Arc<Mutex<Profile>>,
+    install_panel: bool,
 ) {
     let profile = selected.lock().unwrap().clone();
     let mut list = devices.lock().unwrap();
@@ -1359,6 +1454,8 @@ fn begin_claim(
         stage: ClaimStage::Wait,
         since: Instant::now(),
         token: String::new(),
+        install_panel,
+        tries: 0,
     });
 }
 
@@ -1431,10 +1528,48 @@ fn advance_claims(found: &[adb::AdbDevice], claims: &Arc<Mutex<Vec<Claim>>>, tx:
         jobs
     };
     for (claim, device) in jobs {
+        // 设备刚开机时 USB 会自己重新连接一次（面板要把 USB 网卡配好），正好撞上就会中途断开。
+        // 所以失败了先回去等它重新出现，再从头来，最多三次。
+        let retry = |why: &str| -> bool {
+            if claim.tries >= 3 {
+                return false;
+            }
+            let mut list = claims.lock().unwrap();
+            if let Some(slot) = list.iter_mut().find(|item| item.location == claim.location) {
+                slot.tries += 1;
+                slot.stage = ClaimStage::Wait;
+            }
+            let _ = tx.send(EventMsg::Status(claim.location.clone(), format!("{why}，等设备重新连接后重试")));
+            true
+        };
         let _ = tx.send(EventMsg::Status(claim.location.clone(), "正在写入标记".into()));
         match adb::mark(&device, &claim.chip_serial, &claim.model_id) {
             Ok(token) => {
-                let _ = tx.send(EventMsg::Status(claim.location.clone(), "正在重启以应用新序列号".into()));
+                let mut note = String::new();
+                if claim.install_panel {
+                    let key = adb::track_key(&device);
+                    let step_tx = tx.clone();
+                    let step_key = key.clone();
+                    let step_location = claim.location.clone();
+                    let report = move |step: &str| {
+                        let _ = step_tx.send(EventMsg::Status(step_location.clone(), step.to_string()));
+                        let _ = step_tx.send(EventMsg::AdbStatus(step_key.clone(), step.to_string()));
+                    };
+                    if let Err(err) = adb::install_panel(&device, &report) {
+                        let _ = tx.send(EventMsg::AdbStatus(key, format!("安装失败：{err}")));
+                        if retry("安装 MiFiPanel 中断") {
+                            continue;
+                        }
+                        note = format!("，安装 MiFiPanel 失败：{err}");
+                    } else {
+                        let _ = tx.send(EventMsg::AdbStatus(key.clone(), "已安装".into()));
+                        if let Some(version) = adb::read_panel_version(&device) {
+                            let _ = tx.send(EventMsg::AdbVersion(key, version));
+                        }
+                        note = "，已安装 MiFiPanel".into();
+                    }
+                }
+                let _ = tx.send(EventMsg::Status(claim.location.clone(), format!("正在重启以应用新序列号{note}")));
                 let _ = adb::reboot(&device);
                 if let Some(slot) = claims.lock().unwrap().iter_mut().find(|item| item.location == claim.location) {
                     slot.token = token;
@@ -1443,6 +1578,9 @@ fn advance_claims(found: &[adb::AdbDevice], claims: &Arc<Mutex<Vec<Claim>>>, tx:
                 }
             }
             Err(err) => {
+                if retry("写入标记中断") {
+                    continue;
+                }
                 let _ = tx.send(EventMsg::Status(claim.location.clone(), format!("标记失败：{err}")));
                 claims.lock().unwrap().retain(|item| item.location != claim.location);
             }
@@ -1463,10 +1601,16 @@ fn adb_cell(devices: &Mutex<Vec<adb::AdbDevice>>, row: i32, col: i32) -> String 
         4 => dev.memory.clone(),
         5 => dev.disk.clone(),
         6 => dev.system.clone(),
-        7 => dev.marked.clone(),
+        7 => dev.panel_version.clone(),
+        8 => dev.marked.clone(),
+        9 => dev.status.clone(),
         _ => String::new(),
     };
-    if text.is_empty() { "-".into() } else { text }
+    if text.is_empty() {
+        if col == 9 { String::new() } else { "-".into() }
+    } else {
+        text
+    }
 }
 
 fn refresh_adb_table(table: &mut TableRow, devices: &Arc<Mutex<Vec<adb::AdbDevice>>>) {
@@ -1494,11 +1638,72 @@ fn chip_serial_for_port(devices: &Arc<Mutex<Vec<Device>>>, port: &str) -> String
     }
 }
 
+fn chosen_adb(table: &mut TableRow, devices: &Arc<Mutex<Vec<adb::AdbDevice>>>, row: i32) -> Vec<adb::AdbDevice> {
+    if !table.row_selected(row) {
+        table.select_all_rows(TableRowSelectFlag::Deselect);
+        let _ = table.select_row(row, TableRowSelectFlag::Select);
+    }
+    let list = devices.lock().unwrap();
+    let mut chosen = Vec::new();
+    for index in 0..table.rows() {
+        if table.row_selected(index) {
+            if let Some(device) = list.get(index as usize) {
+                chosen.push(device.clone());
+            }
+        }
+    }
+    if chosen.is_empty() {
+        if let Some(device) = list.get(row as usize) {
+            chosen.push(device.clone());
+        }
+    }
+    chosen
+}
+
+fn overlay_adb(
+    found: Vec<adb::AdbDevice>,
+    notes: &HashMap<String, String>,
+    versions: &HashMap<String, String>,
+) -> Vec<adb::AdbDevice> {
+    found
+        .into_iter()
+        .map(|mut dev| {
+            let key = adb::track_key(&dev);
+            if let Some(status) = notes.get(&key) {
+                dev.status = status.clone();
+            }
+            if let Some(version) = versions.get(&key) {
+                dev.panel_version = version.clone();
+            }
+            dev
+        })
+        .collect()
+}
+
+struct ClearInstalling(Arc<AtomicBool>);
+
+impl Drop for ClearInstalling {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+fn install_summary(ok: usize, fail: usize, only_err: &str) -> String {
+    if fail == 1 && !only_err.is_empty() {
+        format!("成功 {ok} 台，失败 {fail} 台：{only_err}")
+    } else {
+        format!("成功 {ok} 台，失败 {fail} 台")
+    }
+}
+
 fn adb_popup(
     device: &adb::AdbDevice,
+    chosen: &[adb::AdbDevice],
     devices: &Arc<Mutex<Vec<Device>>>,
     selected: &Arc<Mutex<Profile>>,
     adb_refresh: &Arc<AtomicBool>,
+    adb_installing: &Arc<AtomicBool>,
+    tx: &mpsc::Sender<EventMsg>,
     x: i32,
     y: i32,
 ) {
@@ -1512,7 +1717,7 @@ fn adb_popup(
         labelsize: 15,
         labelcolor: Color::Foreground,
     };
-    let menu = MenuItem::new_from_cmenu(&[item("校准标记"), item("重启系统")]);
+    let menu = MenuItem::new_from_cmenu(&[item("校准标记"), item("安装 MiFiPanel"), item("重启系统")]);
     let Some(item) = menu.popup(x, y) else { return };
     match item.label().unwrap_or_default().as_str() {
         "校准标记" => {
@@ -1525,6 +1730,48 @@ fn adb_popup(
                     let _ = adb::reboot(&device);
                 }
                 adb_refresh.store(true, Ordering::SeqCst);
+            });
+        }
+        "安装 MiFiPanel" => {
+            if chosen.is_empty() {
+                return;
+            }
+            if adb_installing.swap(true, Ordering::SeqCst) {
+                let _ = tx.send(EventMsg::AdbSummary("已有安装在进行".into()));
+                return;
+            }
+            let chosen = chosen.to_vec();
+            let tx = tx.clone();
+            let adb_installing = Arc::clone(adb_installing);
+            thread::spawn(move || {
+                let _clear = ClearInstalling(Arc::clone(&adb_installing));
+                let _ = tx.send(EventMsg::AdbSummary(format!("正在安装 {} 台", chosen.len())));
+                let mut ok = 0usize;
+                let mut fail = 0usize;
+                let mut only_err = String::new();
+                for device in chosen {
+                    let key = adb::track_key(&device);
+                    let step_tx = tx.clone();
+                    let step_key = key.clone();
+                    let result = adb::install_panel(&device, &|step| {
+                        let _ = step_tx.send(EventMsg::AdbStatus(step_key.clone(), step.to_string()));
+                    });
+                    match result {
+                        Ok(()) => {
+                            ok += 1;
+                            let _ = tx.send(EventMsg::AdbStatus(key.clone(), "已安装".into()));
+                            if let Some(version) = adb::read_panel_version(&device) {
+                                let _ = tx.send(EventMsg::AdbVersion(key, version));
+                            }
+                        }
+                        Err(err) => {
+                            fail += 1;
+                            only_err = err.clone();
+                            let _ = tx.send(EventMsg::AdbStatus(key, format!("安装失败：{err}")));
+                        }
+                    }
+                }
+                let _ = tx.send(EventMsg::AdbSummary(install_summary(ok, fail, &only_err)));
             });
         }
         "重启系统" => {
@@ -1698,6 +1945,36 @@ fn apply(devices: &Arc<Mutex<Vec<Device>>>, msg: EventMsg, expected_chip: &str) 
                 }
             }
         }
-        EventMsg::Driver(_) => {}
+        EventMsg::Driver(_) | EventMsg::AdbStatus(_, _) | EventMsg::AdbVersion(_, _) | EventMsg::AdbSummary(_) => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{install_summary, job_args};
+
+    #[test]
+    fn backup_and_flash_share_one_worker_run() {
+        // 只刷入：不带备份目录，也就不写回校准分区。
+        assert_eq!(job_args("flash", "COM10", "118b6a07", "", false, false, false), vec!["flash", "--port", "COM10", "--chip", "118b6a07"]);
+        // 备份校准分区后刷入：一条命令，带 --backup。
+        assert_eq!(
+            job_args("flash", "COM10", "118b6a07", "D:\\bk", false, true, true),
+            vec!["flash", "--port", "COM10", "--chip", "118b6a07", "--dest", "D:\\bk", "--backup"]
+        );
+        // 只备份整盘再刷入：不备份也不写回校准分区。
+        assert_eq!(
+            job_args("flash", "COM10", "118b6a07", "D:\\bk", true, false, true),
+            vec!["flash", "--port", "COM10", "--chip", "118b6a07", "--dest", "D:\\bk", "--full", "--no-efs", "--backup"]
+        );
+        // 单独备份。
+        assert_eq!(job_args("backup", "COM10", "", "D:\\bk", true, true, false), vec!["backup", "--port", "COM10", "--dest", "D:\\bk", "--full"]);
+    }
+
+    #[test]
+    fn summary_counts_and_single_error() {
+        assert_eq!(install_summary(2, 0, ""), "成功 2 台，失败 0 台");
+        assert_eq!(install_summary(1, 1, "未找到 MiFiPanel 安装文件"), "成功 1 台，失败 1 台：未找到 MiFiPanel 安装文件");
+        assert_eq!(install_summary(0, 2, "传输失败"), "成功 0 台，失败 2 台");
     }
 }

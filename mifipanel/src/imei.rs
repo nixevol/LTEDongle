@@ -6,21 +6,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const NV_ITEM_IMEI: u16 = 550;
-const DIAG_NV_READ: u8 = 0x26;
-const DIAG_NV_WRITE: u8 = 0x27;
+pub(crate) const NV_ITEM_IMEI: u16 = 550;
+pub(crate) const DIAG_NV_READ: u8 = 0x26;
+pub(crate) const DIAG_NV_WRITE: u8 = 0x27;
 const DIAG_SPC: u8 = 0x41;
 
 static CACHE: Mutex<String> = Mutex::new(String::new());
-static DIAG_LOCK: Mutex<()> = Mutex::new(());
+pub(crate) static DIAG_LOCK: Mutex<()> = Mutex::new(());
 
 pub fn cached() -> String {
-    CACHE.lock().expect("IMEI 缓存").clone()
+    CACHE.lock().unwrap_or_else(|err| err.into_inner()).clone()
 }
 
 pub fn remember(imei: &str) {
     if !imei.is_empty() {
-        *CACHE.lock().expect("IMEI 缓存") = imei.to_string();
+        *CACHE.lock().unwrap_or_else(|err| err.into_inner()) = imei.to_string();
     }
 }
 
@@ -61,35 +61,15 @@ pub fn random_like(current: &str) -> String {
 }
 
 pub fn read() -> Result<String, String> {
-    #[cfg(target_os = "linux")]
-    {
-        if std::path::Path::new("/dev/rpmsg_ctrl2").exists() {
-            let _guard = DIAG_LOCK.lock().expect("DIAG 锁");
-            if let Ok(mut port) = open_diag() {
-                if let Ok(data) = nv_read(&mut port, NV_ITEM_IMEI) {
-                    if let Some(imei) = nv550_to_imei(&data) {
-                        if validate(&imei).is_ok() {
-                            return Ok(imei);
-                        }
-                    }
-                }
-            }
-        }
-        read_qmi()
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        Err("error.imei.device".into())
-    }
+    crate::imei_adapt::read_current()
 }
 
 #[cfg(target_os = "linux")]
-fn read_qmi() -> Result<String, String> {
+pub(crate) fn read_qmi() -> Result<String, String> {
     let device = qmi_device().ok_or_else(|| "error.imei.noread".to_string())?;
-    let output = std::process::Command::new("qmicli")
-        .args(["-d", &device, "--dms-get-ids", "--device-open-proxy"])
-        .output()
-        .map_err(|_| "error.imei.noread".to_string())?;
+    let mut cmd = std::process::Command::new("qmicli");
+    cmd.args(["-d", &device, "--dms-get-ids", "--device-open-proxy"]);
+    let output = crate::mmcli::output_within(cmd, Duration::from_secs(10)).map_err(|_| "error.imei.noread".to_string())?;
     let text = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     let imei = parse_imei_line(&text).ok_or_else(|| "error.imei.noread".to_string())?;
     validate(&imei)?;
@@ -110,7 +90,7 @@ fn parse_imei_line(text: &str) -> Option<String> {
 }
 
 #[cfg(target_os = "linux")]
-fn qmi_device() -> Option<String> {
+pub(crate) fn qmi_device() -> Option<String> {
     let mut found = Vec::new();
     let entries = std::fs::read_dir("/dev").ok()?;
     for entry in entries.flatten() {
@@ -125,32 +105,19 @@ fn qmi_device() -> Option<String> {
 
 pub fn save(imei: &str) -> Result<(), String> {
     validate(imei)?;
-    #[cfg(target_os = "linux")]
-    {
-        let _guard = DIAG_LOCK.lock().expect("DIAG 锁");
-        let mut port = open_diag()?;
-        let current = nv_read(&mut port, NV_ITEM_IMEI).ok().and_then(|data| nv550_to_imei(&data));
-        let force = std::env::var("IMEITOOL_FORCE").ok().as_deref() == Some("1");
-        if current.as_deref() != Some(imei) || force {
-            spc_unlock(&mut port);
-            nv_write(&mut port, NV_ITEM_IMEI, &imei_to_nv550(imei))?;
-            let got = nv_read(&mut port, NV_ITEM_IMEI).and_then(|data| nv550_to_imei(&data).ok_or_else(|| "error.imei.parse".to_string()))?;
-            if got != imei {
-                return Err("error.imei.mismatch".into());
-            }
-            drop(port);
-            restart_modemmanager();
-        }
-        let path = conf_path();
-        fs::write(&path, format!("{imei}\n")).map_err(|_| "error.imei.save".to_string())?;
-        remember(imei);
-        Ok(())
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = imei;
-        Err("error.imei.writeDevice".into())
-    }
+    crate::imei_adapt::commit(imei)
+}
+
+pub fn prepare(root: &Path) {
+    crate::imei_adapt::prepare(root);
+}
+
+pub fn can_write() -> bool {
+    crate::imei_adapt::can_write()
+}
+
+pub fn can_show() -> bool {
+    crate::imei_adapt::can_show()
 }
 
 pub fn invoked_as_tool() -> bool {
@@ -166,7 +133,9 @@ pub fn cli() -> i32 {
     }
     let cmd = args.first().map(String::as_str).unwrap_or("");
     match cmd {
-        "read" => match read() {
+        "read" => {
+            prepare(&tool_root());
+            match read() {
             Ok(imei) => {
                 println!("{imei}");
                 0
@@ -174,6 +143,7 @@ pub fn cli() -> i32 {
             Err(err) => {
                 eprintln!("{err}");
                 1
+            }
             }
         },
         "save" => {
@@ -186,6 +156,7 @@ pub fn cli() -> i32 {
                 eprintln!("usage: imeitool save <15-digit IMEI>\n  or write the IMEI to {} and run imeitool save", conf_path().display());
                 return 2;
             }
+            prepare(&tool_root());
             match save(&imei) {
                 Ok(()) => {
                     println!("{imei}");
@@ -202,6 +173,14 @@ pub fn cli() -> i32 {
             2
         }
     }
+}
+
+fn tool_root() -> PathBuf {
+    std::env::var("MIFIPANEL_DATA").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("/var/lib/mifipanel"))
+}
+
+pub(crate) fn store_conf(imei: &str) -> Result<(), String> {
+    crate::store::write_atomic(&conf_path(), format!("{imei}\n").as_bytes()).map_err(|_| "error.imei.save".to_string())
 }
 
 fn conf_path() -> PathBuf {
@@ -223,7 +202,7 @@ fn luhn_digit(body: &[u8]) -> u8 {
     ((10 - (sum % 10)) % 10) as u8
 }
 
-fn imei_to_nv550(imei: &str) -> Vec<u8> {
+pub(crate) fn imei_to_nv550(imei: &str) -> Vec<u8> {
     let digits: Vec<u8> = imei.bytes().map(|byte| byte - b'0').collect();
     let mut nv = vec![0x08, (digits[0] << 4) | 0x0A];
     for index in 0..7 {
@@ -232,7 +211,7 @@ fn imei_to_nv550(imei: &str) -> Vec<u8> {
     nv
 }
 
-fn nv550_to_imei(nv: &[u8]) -> Option<String> {
+pub(crate) fn nv550_to_imei(nv: &[u8]) -> Option<String> {
     if nv.len() < 9 || nv[0] != 0x08 {
         return None;
     }
@@ -249,7 +228,7 @@ fn nv550_to_imei(nv: &[u8]) -> Option<String> {
 }
 
 #[cfg(target_os = "linux")]
-fn restart_modemmanager() {
+pub(crate) fn restart_modemmanager() {
     let script = Path::new("/etc/init.d/modemmanager");
     if script.is_file() {
         let _ = std::process::Command::new(script).arg("restart").status();
@@ -272,23 +251,61 @@ struct DiagPort {
 }
 
 #[cfg(target_os = "linux")]
-fn open_diag() -> Result<DiagPort, String> {
+pub(crate) fn diag_read(ctrl: &str, endpoint: &str, item: u16, timeout: Duration) -> Result<String, String> {
+    let _guard = DIAG_LOCK.lock().unwrap_or_else(|err| err.into_inner());
+    let mut port = open_diag_at(ctrl, endpoint, 8, 100)?;
+    let data = nv_read(&mut port, item, timeout)?;
+    let imei = nv550_to_imei(&data).ok_or_else(|| "error.imei.parse".to_string())?;
+    validate(&imei)?;
+    Ok(imei)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn diag_write(ctrl: &str, endpoint: &str, item: u16, imei: &str, spc: &str, timeout: Duration) -> Result<String, String> {
+    let _guard = DIAG_LOCK.lock().unwrap_or_else(|err| err.into_inner());
+    let mut port = open_diag_at(ctrl, endpoint, 16, 150)?;
+    // 基带没有确认解锁就不写。再问一次仍没确认，说明这台机器的解锁方式不对，硬写后果不可知。
+    if !spc.is_empty() && !spc_unlock(&mut port, spc, timeout) && !spc_unlock(&mut port, spc, timeout) {
+        eprintln!("基带没有确认解锁，这次不写 IMEI");
+        return Err("error.imei.unlock".into());
+    }
+    nv_write(&mut port, item, &imei_to_nv550(imei), timeout)?;
+    let data = nv_read(&mut port, item, timeout)?;
+    let got = nv550_to_imei(&data).ok_or_else(|| "error.imei.parse".to_string())?;
+    if got != imei {
+        return Err("error.imei.mismatch".into());
+    }
+    Ok(got)
+}
+
+#[cfg(target_os = "linux")]
+fn open_diag_at(ctrl: &str, endpoint: &str, attempts: u32, pause_ms: u64) -> Result<DiagPort, String> {
     use std::os::unix::fs::OpenOptionsExt;
     use std::os::unix::io::AsRawFd;
-    let before = rpmsg_nodes();
-    if !std::path::Path::new("/dev/rpmsg_ctrl2").exists() {
+    if !std::path::Path::new(ctrl).exists() {
         return Err("error.imei.diag".into());
     }
-    let ctrl = fs::OpenOptions::new().read(true).write(true).custom_flags(libc::O_RDWR).open("/dev/rpmsg_ctrl2").map_err(|_| "error.imei.diag".to_string())?;
+    // 先复用已有的端点节点。每新建一个节点，ModemManager 都会把整只猫重新探测一遍。
+    for node in endpoint_nodes(ctrl, endpoint) {
+        if let Ok(mut opened) = fs::OpenOptions::new().read(true).write(true).open(&node) {
+            let mut buf = [0u8; 4096];
+            let _ = read_timeout(opened.as_raw_fd(), &mut opened, &mut buf, Duration::from_millis(200));
+            return Ok(DiagPort { file: opened });
+        }
+    }
+    let before = rpmsg_nodes();
+    let file = fs::OpenOptions::new().read(true).write(true).custom_flags(libc::O_RDWR).open(ctrl).map_err(|_| "error.imei.diag".to_string())?;
     let mut info = RpmsgEptInfo { name: [0; 32], src: 0xFFFF_FFFF, dst: 0xFFFF_FFFF };
-    info.name[..4].copy_from_slice(b"DIAG");
-    let rc = unsafe { libc::ioctl(ctrl.as_raw_fd(), 0x4028_b501, &info) };
-    drop(ctrl);
+    let bytes = endpoint.as_bytes();
+    let len = bytes.len().min(31);
+    info.name[..len].copy_from_slice(&bytes[..len]);
+    let rc = unsafe { libc::ioctl(file.as_raw_fd(), 0x4028_b501, &info) };
+    drop(file);
     if rc != 0 {
         return Err("error.imei.diag".into());
     }
     let mut dev = String::new();
-    for _ in 0..20 {
+    for _ in 0..attempts.max(1) {
         for node in rpmsg_nodes() {
             if !before.contains(&node) {
                 dev = node;
@@ -297,15 +314,15 @@ fn open_diag() -> Result<DiagPort, String> {
         if !dev.is_empty() {
             break;
         }
-        std::thread::sleep(Duration::from_millis(300));
+        std::thread::sleep(Duration::from_millis(pause_ms.max(50)));
     }
     if dev.is_empty() {
         return Err("error.imei.diag".into());
     }
-    let mut file = fs::OpenOptions::new().read(true).write(true).open(&dev).map_err(|_| "error.imei.diag".to_string())?;
+    let mut opened = fs::OpenOptions::new().read(true).write(true).open(&dev).map_err(|_| "error.imei.diag".to_string())?;
     let mut buf = [0u8; 4096];
-    let _ = read_timeout(file.as_raw_fd(), &mut file, &mut buf, Duration::from_millis(200));
-    Ok(DiagPort { file })
+    let _ = read_timeout(opened.as_raw_fd(), &mut opened, &mut buf, Duration::from_millis(200));
+    Ok(DiagPort { file: opened })
 }
 
 #[cfg(target_os = "linux")]
@@ -314,6 +331,24 @@ struct RpmsgEptInfo {
     name: [u8; 32],
     src: u32,
     dst: u32,
+}
+
+/// 控制节点下已经建好的同名端点，按编号从小到大。
+#[cfg(target_os = "linux")]
+fn endpoint_nodes(ctrl: &str, endpoint: &str) -> Vec<String> {
+    let Some(ctrl_name) = Path::new(ctrl).file_name().and_then(|name| name.to_str()) else { return Vec::new() };
+    let Ok(entries) = fs::read_dir(format!("/sys/class/rpmsg/{ctrl_name}")) else { return Vec::new() };
+    let mut found: Vec<(u32, String)> = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Some(number) = name.strip_prefix("rpmsg").and_then(|rest| rest.parse::<u32>().ok()) else { continue };
+        let label = fs::read_to_string(entry.path().join("name")).unwrap_or_default();
+        if label.trim() == endpoint && Path::new(&format!("/dev/{name}")).exists() {
+            found.push((number, format!("/dev/{name}")));
+        }
+    }
+    found.sort();
+    found.into_iter().map(|item| item.1).collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -333,12 +368,16 @@ fn rpmsg_nodes() -> Vec<String> {
 #[cfg(target_os = "linux")]
 fn read_timeout(fd: i32, file: &mut std::fs::File, buf: &mut [u8], timeout: Duration) -> std::io::Result<usize> {
     let mut poll = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
-    let rc = unsafe { libc::poll(&mut poll, 1, timeout.as_millis() as i32) };
+    let rc = unsafe { libc::poll(&mut poll, 1, timeout.as_millis().min(60_000) as i32) };
     if rc == 0 {
         return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "timeout"));
     }
     if rc < 0 {
         return Err(std::io::Error::last_os_error());
+    }
+    // 只有确实有数据才去读。端点出错或被关掉时也会被叫醒，这时去读可能一直等下去。
+    if poll.revents & libc::POLLIN == 0 {
+        return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "endpoint closed"));
     }
     file.read(buf)
 }
@@ -369,7 +408,9 @@ fn diag_cmd(port: &mut DiagPort, packet: &[u8], timeout: Duration) -> Result<Vec
                 continue;
             }
         }
-        if resp.len() <= packet.len() && resp == packet[..resp.len()] {
+        // 比请求短、内容又和请求开头一样的，是被截断的回显，跳过。
+        // 长度相同的不能跳：写号成功时基带回的内容就和请求一模一样。
+        if resp.len() < packet.len() && resp == packet[..resp.len()] {
             continue;
         }
         if resp.len() >= 4 && *resp.last().unwrap_or(&0) == 0x7e {
@@ -380,57 +421,62 @@ fn diag_cmd(port: &mut DiagPort, packet: &[u8], timeout: Duration) -> Result<Vec
 }
 
 #[cfg(target_os = "linux")]
-fn nv_read(port: &mut DiagPort, item: u16) -> Result<Vec<u8>, String> {
+fn nv_read(port: &mut DiagPort, item: u16, timeout: Duration) -> Result<Vec<u8>, String> {
+    let packet = nv_request(DIAG_NV_READ, item, &[]);
+    let resp = diag_cmd(port, &packet, timeout).map_err(|_| "error.imei.diag".to_string())?;
+    nv_response_data(&resp, DIAG_NV_READ)
+}
+
+#[cfg(target_os = "linux")]
+fn nv_write(port: &mut DiagPort, item: u16, data: &[u8], timeout: Duration) -> Result<(), String> {
+    let packet = nv_request(DIAG_NV_WRITE, item, data);
+    let resp = diag_cmd(port, &packet, timeout).map_err(|_| "error.imei.diag".to_string())?;
+    nv_response_data(&resp, DIAG_NV_WRITE).map(|_| ())
+}
+
+pub(crate) fn nv_request(cmd: u8, item: u16, data: &[u8]) -> Vec<u8> {
     let mut packet = vec![0u8; 133];
-    packet[0] = DIAG_NV_READ;
+    packet[0] = cmd;
     packet[1] = item as u8;
     packet[2] = (item >> 8) as u8;
-    let mut resp = diag_cmd(port, &packet, Duration::from_secs(5)).map_err(|_| "error.imei.diag".to_string())?;
-    if resp.len() >= 2 && resp[0] != DIAG_NV_READ && resp[1] == DIAG_NV_READ {
+    let copy = data.len().min(128);
+    packet[3..3 + copy].copy_from_slice(&data[..copy]);
+    packet
+}
+
+pub(crate) fn nv_response_data(resp: &[u8], cmd: u8) -> Result<Vec<u8>, String> {
+    let mut resp = resp.to_vec();
+    if resp.len() >= 2 && resp[0] != cmd && resp[1] == cmd {
         resp.remove(0);
     }
-    if resp.len() < 133 {
+    if resp.len() < 133 || resp[0] != cmd {
         return Err("error.imei.diag".into());
     }
     let status = resp[131] as u16 | ((resp[132] as u16) << 8);
-    if resp[0] != DIAG_NV_READ || status != 0 {
+    if status != 0 {
         return Err("error.imei.diag".into());
     }
     Ok(resp[3..131].to_vec())
 }
 
 #[cfg(target_os = "linux")]
-fn nv_write(port: &mut DiagPort, item: u16, data: &[u8]) -> Result<(), String> {
-    let mut packet = vec![0u8; 133];
-    packet[0] = DIAG_NV_WRITE;
-    packet[1] = item as u8;
-    packet[2] = (item >> 8) as u8;
-    let copy = data.len().min(128);
-    packet[3..3 + copy].copy_from_slice(&data[..copy]);
-    let mut resp = diag_cmd(port, &packet, Duration::from_secs(5)).map_err(|_| "error.imei.diag".to_string())?;
-    if resp.len() >= 2 && resp[0] != DIAG_NV_WRITE && resp[1] == DIAG_NV_WRITE {
-        resp.remove(0);
-    }
-    if resp.len() < 133 {
-        return Err("error.imei.diag".into());
-    }
-    let status = resp[131] as u16 | ((resp[132] as u16) << 8);
-    if resp[0] != DIAG_NV_WRITE || status != 0 {
-        return Err("error.imei.diag".into());
-    }
-    Ok(())
+fn spc_unlock(port: &mut DiagPort, spc: &str, timeout: Duration) -> bool {
+    let resp = diag_cmd(port, &spc_request(spc), timeout);
+    resp.as_ref().map(|item| spc_confirmed(item)).unwrap_or(false)
 }
 
-#[cfg(target_os = "linux")]
-fn spc_unlock(port: &mut DiagPort) {
+pub(crate) fn spc_request(spc: &str) -> Vec<u8> {
     let mut packet = vec![0u8; 8];
     packet[0] = DIAG_SPC;
-    packet[1..7].copy_from_slice(b"000000");
-    let resp = diag_cmd(port, &packet, Duration::from_secs(5));
-    if resp.as_ref().map(|item| item.len() >= 2 && item[1] == 1).unwrap_or(false) {
-        return;
+    for (index, byte) in spc.bytes().take(6).enumerate() {
+        packet[index + 1] = byte;
     }
-    eprintln!("SPC unlock was not confirmed; the write will still be attempted.");
+    packet
+}
+
+/// 解锁的应答是命令字加一个结果字节，1 表示基带接受了解锁码。
+pub(crate) fn spc_confirmed(resp: &[u8]) -> bool {
+    resp.len() >= 2 && resp[0] == DIAG_SPC && resp[1] == 1
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -497,20 +543,36 @@ pub fn ensure_original(plan: &mut Plan, current: &str) -> bool {
 }
 
 pub fn capture_original(root: &Path) {
-    let mut plan = load_plan(root);
+    let plan = load_plan(root);
     if validate(&plan.original).is_ok() {
         return;
     }
     let Ok(current) = read() else { return };
-    if ensure_original(&mut plan, &current) {
-        let _ = store_plan(root, &plan);
-    }
+    let _ = update_plan(root, |plan| ensure_original(plan, &current));
+}
+
+/// 读出计划、改动、存回，中间不让别人插进来。
+/// 页面保存、定时更换、手动更换都在改同一个文件，各读各写会把对方刚存的内容盖掉。
+pub fn update_plan<T>(root: &Path, change: impl FnOnce(&mut Plan) -> T) -> Result<T, String> {
+    static PLAN_LOCK: Mutex<()> = Mutex::new(());
+    let _guard = PLAN_LOCK.lock().unwrap_or_else(|err| err.into_inner());
+    let mut plan = load_plan(root);
+    let out = change(&mut plan);
+    store_plan(root, &plan)?;
+    Ok(out)
 }
 
 pub fn store_plan(root: &Path, plan: &Plan) -> Result<(), String> {
     fs::create_dir_all(root).map_err(|err| err.to_string())?;
     let text = serde_json::to_vec_pretty(plan).map_err(|err| err.to_string())?;
-    fs::write(root.join("imei.json"), text).map_err(|err| err.to_string())
+    crate::store::write_atomic(&root.join("imei.json"), &text).map_err(|err| err.to_string())
+}
+
+/// 两次自动更换之间隔多久。勾了“更换后重启”时最少 10 分钟：
+/// 否则设成每分钟换一次，设备就会不停重启，连进后台关掉它的时间都没有。
+pub fn plan_interval(plan: &Plan) -> u64 {
+    let seconds = interval_seconds(plan.every, &plan.unit);
+    if plan.reboot { seconds.max(600) } else { seconds }
 }
 
 pub fn apply_change(root: &Path, mode: &str, chosen: Option<String>) -> Result<String, String> {
@@ -521,24 +583,33 @@ pub fn apply_change(root: &Path, mode: &str, chosen: Option<String>) -> Result<S
     };
     validate(&target)?;
     let changed = current != target;
-    let mut plan = load_plan(root);
-    ensure_original(&mut plan, &current);
     let result = save(&target);
-    plan.history.insert(0, Change {
-        at: now_text(),
-        from: if current.is_empty() { "-".into() } else { current },
-        to: target.clone(),
-        mode: mode.into(),
-        ok: result.is_ok(),
-        message: result.as_ref().err().cloned().unwrap_or_default(),
-    });
-    plan.history.truncate(50);
+    let reboot = update_plan(root, |plan| {
+        ensure_original(plan, &current);
+        plan.history.insert(0, Change {
+            at: now_text(),
+            from: if current.is_empty() { "-".into() } else { current.clone() },
+            to: target.clone(),
+            mode: mode.into(),
+            ok: result.is_ok(),
+            message: result.as_ref().err().cloned().unwrap_or_default(),
+        });
+        plan.history.truncate(50);
+        if result.is_ok() {
+            *plan.uses.entry(target.clone()).or_insert(0) += 1;
+            // 随机号码用过就不会再用，次数只对列表里的号码有意义。不清掉的话这张表会一直变大。
+            if plan.uses.len() > 200 {
+                let keep = plan.list.clone();
+                plan.uses.retain(|imei, _| keep.contains(imei));
+            }
+        }
+        plan.reboot
+    })
+    .unwrap_or(false);
     if result.is_ok() {
         remember(&target);
-        *plan.uses.entry(target.clone()).or_insert(0) += 1;
     }
-    let _ = store_plan(root, &plan);
-    if result.is_ok() && changed && plan.reboot {
+    if result.is_ok() && changed && reboot {
         schedule_reboot();
     }
     result.map(|_| target)
@@ -564,7 +635,7 @@ pub fn mark_advanced(plan: &mut Plan, now: u64) {
     if plan.mode == "list" && !plan.list.is_empty() {
         plan.cursor = (plan.cursor + 1) % plan.list.len();
     }
-    plan.next_unix = now + interval_seconds(plan.every, &plan.unit);
+    plan.next_unix = now + plan_interval(plan);
 }
 
 pub fn interval_seconds(every: u32, unit: &str) -> u64 {
@@ -597,16 +668,25 @@ fn now_text() -> String {
 }
 
 pub async fn supervise(root: PathBuf) {
+    const STEP: u64 = 20;
+    let mut last = now_unix();
     loop {
-        tokio::time::sleep(Duration::from_secs(20)).await;
-        let mut plan = load_plan(&root);
-        if !plan.enabled {
+        tokio::time::sleep(Duration::from_secs(STEP)).await;
+        let now = now_unix();
+        let jump = now as i64 - last as i64 - STEP as i64;
+        last = now;
+        let plan = load_plan(&root);
+        if !plan.enabled || !can_write() {
             continue;
         }
-        let now = now_unix();
+        // 设备没有电池时钟，联网对时会把时间一下拨动很多。这时把下次更换的时刻跟着挪，
+        // 还要等多久保持不变。否则对时一完成，计划就会被当成早已到期，立刻换号（还可能跟着重启）。
+        if jump.abs() > 120 && plan.next_unix != 0 {
+            let _ = update_plan(&root, |plan| plan.next_unix = (plan.next_unix as i64 + jump).max(1) as u64);
+            continue;
+        }
         if plan.next_unix == 0 {
-            plan.next_unix = now + interval_seconds(plan.every, &plan.unit);
-            let _ = store_plan(&root, &plan);
+            let _ = update_plan(&root, |plan| plan.next_unix = now + plan_interval(plan));
             continue;
         }
         if now < plan.next_unix {
@@ -616,28 +696,45 @@ pub async fn supervise(root: PathBuf) {
         let target = due_target(&plan, &current);
         let mode = plan.mode.clone();
         let Some(target) = target else {
-            plan.history.insert(0, Change { at: now_text(), from: current, to: "-".into(), mode, ok: false, message: "error.imei.listEmpty".into() });
-            plan.history.truncate(50);
-            plan.next_unix = now + interval_seconds(plan.every, &plan.unit);
-            let _ = store_plan(&root, &plan);
+            let _ = update_plan(&root, |plan| {
+                plan.history.insert(0, Change { at: now_text(), from: current.clone(), to: "-".into(), mode: mode.clone(), ok: false, message: "error.imei.listEmpty".into() });
+                plan.history.truncate(50);
+                plan.next_unix = now + plan_interval(plan);
+            });
             continue;
         };
+        // 先把下一次的时间记下来再动手。换完可能马上重启，来不及记的话，开机后又会立刻再换一次。
+        // 记不下来（存储写满或变成只读）就不换：否则每 20 秒换一次，勾了重启还会不停重启。
+        if update_plan(&root, |plan| plan.next_unix = now + plan_interval(plan)).is_err() {
+            eprintln!("IMEI 计划存不下来，这次不更换");
+            tokio::time::sleep(Duration::from_secs(600)).await;
+            last = now_unix();
+            continue;
+        }
         let root_for_apply = root.clone();
         let mode_for_apply = mode.clone();
         let applied = tokio::task::spawn_blocking(move || apply_change(&root_for_apply, &mode_for_apply, Some(target))).await;
-        let mut plan = load_plan(&root);
-        match applied {
-            Ok(Ok(_)) => mark_advanced(&mut plan, now_unix()),
-            Ok(Err(_)) => plan.next_unix = now_unix() + interval_seconds(plan.every, &plan.unit),
-            Err(_) => continue,
+        if let Ok(Ok(_)) = applied {
+            let _ = update_plan(&root, |plan| mark_advanced(plan, now_unix()));
         }
-        let _ = store_plan(&root, &plan);
+        last = now_unix();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unlock_needs_the_modem_to_say_yes() {
+        let packet = spc_request("000000");
+        assert_eq!(packet, vec![0x41, b'0', b'0', b'0', b'0', b'0', b'0', 0]);
+        assert!(spc_confirmed(&[0x41, 1]));
+        assert!(!spc_confirmed(&[0x41, 0]));
+        assert!(!spc_confirmed(&[0x41]));
+        assert!(!spc_confirmed(&[0x13, 1]));
+        assert!(!spc_confirmed(&[]));
+    }
 
     #[test]
     fn nv_roundtrip_and_luhn() {

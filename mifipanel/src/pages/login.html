@@ -4,10 +4,26 @@
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <title data-i18n="login.title">Sign in</title>
-    <script src="/i18n/i18n.js"></script>
+    <script src="/i18n/i18n.js?v=18"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <link rel="icon" href="/layuimini/images/favicon.svg">
     <link rel="stylesheet" href="/moban2/css/bootstrap.min.css">
     <link rel="stylesheet" href="/moban2/css/style.default.css">
+    <style>
+        .login-page .form-holder .form .content > input[type="submit"] {
+            display: block;
+            width: 72%;
+            max-width: 280px;
+            min-width: 168px;
+            margin: 8px auto 0;
+            padding: 9px 18px;
+        }
+        .login-hint { margin: 16px auto 0; color: #606266; font-size: 13px; line-height: 1.5; text-align: center; }
+        @media (max-width: 720px) {
+            .login-page .form-holder { margin: 12px; }
+            .login-hint { font-size: 14px; }
+        }
+    </style>
 </head>
 <body>
     <form method="post" action="/login">
@@ -35,6 +51,7 @@
                                         <input class="input-material" name="upassword" type="password" data-i18n-placeholder="login.password" placeholder="Password" />
                                     </div>
                                     <input type="submit" data-i18n-value="login.submit" value="Sign in" class="btn btn-primary" />
+                                    <p class="login-hint" {{hint}} data-i18n="login.hint">Initial account admin, password admin</p>
                                     <br />
                                     <div class="text-danger" id="login-error"></div>
                                     <script>

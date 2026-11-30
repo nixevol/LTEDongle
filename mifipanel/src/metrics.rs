@@ -55,10 +55,22 @@ pub struct Metrics {
     pub uptime: String,
     pub uptime_seconds: u64,
     pub imei: String,
+    pub imei_show: bool,
+    pub net_bands: bool,
+    pub net_apn: bool,
     pub sim_operator: String,
     pub sim_number: String,
     pub sim_access: crate::mmcli::Access,
     pub sim_neighbors: Vec<crate::mmcli::Neighbor>,
+    /// 注册状态代码，首页翻译成标签。取值见 `mmcli::classify_link`。
+    pub sim_reg: String,
+    pub sim_data: bool,
+    pub sim_ip: String,
+    pub sim_seconds: u64,
+    pub sim_present: bool,
+    pub sim_modes: bool,
+    /// 飞行模式开关显示保存的期望，不跟着基带滞后的瞬时状态来回跳。
+    pub sim_airplane: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -280,11 +292,21 @@ fn linux_sample() -> Result<Metrics, String> {
         boot_time: times.0,
         uptime: times.1,
         uptime_seconds: times.2,
-        imei: crate::imei::cached(),
+        imei: if crate::imei::can_show() { crate::imei::cached() } else { String::new() },
+        imei_show: crate::imei::can_show(),
+        net_bands: crate::radio_adapt::net_bands(),
+        net_apn: crate::radio_adapt::net_apn(),
         sim_operator: radio.operator,
         sim_number: radio.number,
         sim_access: radio.access,
         sim_neighbors: radio.neighbors,
+        sim_reg: radio.link.reg,
+        sim_data: radio.link.data,
+        sim_ip: radio.link.ip,
+        sim_seconds: radio.link.seconds,
+        sim_present: radio.link.sim,
+        sim_modes: radio.link.modes,
+        sim_airplane: crate::cellular::airplane_desired(),
     })
 }
 

@@ -12,8 +12,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
     <link rel="stylesheet" href="/layuimini/lib/font-awesome-4.7.0/css/font-awesome.min.css" media="all">
-    <link rel="stylesheet" href="/layuimini/css/public.css" media="all">
-    <script src="/i18n/i18n.js"></script>
+    <link rel="stylesheet" href="/layuimini/css/public.css?v=4" media="all">
+    <script src="/i18n/i18n.js?v=18"></script>
     <style>
         .layui-top-box {
             padding: 4px 0 0;
@@ -88,10 +88,13 @@
             </div>
         </section>
         <section class="home-card sys-card">
-            <h3 data-i18n="home.system">System</h3>
+            <div class="card-head">
+                <h3 data-i18n="home.system">System</h3>
+                <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btn-reboot"><i class="fa fa-power-off"></i> <span data-i18n="home.reboot">Reboot</span></button>
+            </div>
             <div class="sys-list">
                 <div><span data-i18n="home.sys.serial">Serial</span><b id="sys-serial">-</b></div>
-                <div><span data-i18n="home.sys.imei">IMEI</span><b id="sys-imei">-</b></div>
+                <div id="sys-imei-row"><span data-i18n="home.sys.imei">IMEI</span><b id="sys-imei">-</b></div>
                 <div><span data-i18n="home.sys.os">OS</span><b id="sys-os">-</b></div>
                 <div><span data-i18n="home.sys.kernel">Kernel</span><b id="sys-kernel">-</b></div>
                 <div><span data-i18n="home.sys.arch">Architecture</span><b id="sys-arch">-</b></div>
@@ -113,10 +116,20 @@
         <section class="home-card sim-card">
             <div class="card-head">
                 <h3 data-i18n="home.network">Network</h3>
-                <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btn-bands" data-i18n="band.lock">Lock bands</button>
+                <div class="card-actions">
+                    <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btn-apn" data-i18n="apn.button">APN</button>
+                    <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btn-bands" data-i18n="band.lock">Lock bands</button>
+                    <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btn-modes" data-i18n="cell.modeButton" hidden>Network mode</button>
+                    <button type="button" class="layui-btn layui-btn-primary layui-btn-sm" id="btn-pin" data-i18n="cell.pinButton" disabled>PIN</button>
+                </div>
+            </div>
+            <div class="air-line">
+                <span data-i18n="cell.airplane">Airplane mode</span>
+                <label class="air-toggle"><input id="air-on" type="checkbox"><i></i></label>
             </div>
             <div class="sim-meta">
-                <div><span data-i18n="cell.operator">Operator</span><b id="sim-operator">-</b></div>
+                <div><span data-i18n="cell.operator">Operator</span><b id="sim-operator">-</b><em id="sim-reg" class="reg-tag reg-idle"></em></div>
+                <div><span data-i18n="cell.data">Data</span><b id="sim-data">-</b></div>
                 <div><span data-i18n="cell.number">Number</span><b id="sim-number">-</b></div>
             </div>
             <div class="sim-access-head">
@@ -154,6 +167,24 @@
         .home-card h3:before { content: ""; display: inline-block; width: 3px; height: 14px; margin-right: 8px; background: #2f7bff; vertical-align: -2px; }
         .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
         .card-head h3 { margin: 0; }
+        .card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 100%; }
+        .card-actions .layui-btn { width: auto; flex: 0 0 auto; margin-left: 0; }
+        .card-actions button[hidden] { display: none !important; }
+        .card-actions button:disabled { opacity: .45; cursor: default; }
+        .sim-card .card-head { flex-wrap: wrap; }
+        .air-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: nowrap; min-height: 32px; margin: 2px 0 8px; }
+        .air-line > span { color: #606266; white-space: nowrap; }
+        .air-toggle { position: relative; display: inline-flex; flex: none; cursor: pointer; }
+        .air-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+        .air-toggle i { width: 36px; height: 20px; border-radius: 10px; background: #dcdfe6; position: relative; display: block; }
+        .air-toggle i:before { content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; border-radius: 50%; background: #fff; transition: transform .15s; }
+        .air-toggle input:checked + i { background: #16a34a; }
+        .air-toggle input:checked + i:before { transform: translateX(16px); }
+        .air-toggle input:disabled + i { opacity: .6; }
+        .reg-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 3px; font-size: 12px; font-style: normal; font-weight: 650; line-height: 18px; white-space: nowrap; }
+        .reg-ok { background: #e8f8ef; color: #047857; }
+        .reg-bad { background: #fdecec; color: #c45656; }
+        .reg-idle { background: #f2f4f7; color: #909399; }
         .sim-card .card-head { margin: 6px 0 8px; }
         .band-box { display: flex; flex-direction: column; height: auto; max-height: 70vh; box-sizing: border-box; background: #fff; }
         .band-body { flex: 1; overflow: auto; max-height: calc(70vh - 108px); padding: 12px 16px 4px; }
@@ -187,7 +218,7 @@
         .sms-grid strong { display: block; margin-top: 2px; font-size: 22px; font-weight: 650; color: #303133; line-height: 1.2; }
         .sms-grid em { margin-left: 3px; font-style: normal; font-size: 12px; font-weight: 500; color: #909399; }
         .sim-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 2px 2px 8px; }
-        .sim-meta div { display: flex; gap: 8px; min-width: 0; line-height: 22px; }
+        .sim-meta div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; line-height: 22px; }
         .sim-meta span { color: #909399; }
         .sim-meta b { font-weight: 600; color: #303133; overflow-wrap: anywhere; }
         .sim-access-head { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; color: #606266; font-size: 13px; }
@@ -196,10 +227,10 @@
         .sim-grid div { background: #f6f8fb; border-radius: 4px; padding: 6px 8px; min-width: 0; }
         .sim-grid span { display: block; color: #909399; font-size: 12px; }
         .sim-grid b { display: block; margin-top: 2px; color: #303133; font-weight: 650; overflow-wrap: anywhere; }
-        .cell-scroll { overflow-x: auto; margin-top: 4px; }
+        .cell-scroll { max-height: min(240px, 36vh); overflow: auto; margin-top: 4px; }
+        .cell-table th { position: sticky; top: 0; z-index: 2; color: #909399; font-weight: 600; border-bottom: 1px solid #e6eaf0; background: #fafbfd; }
         .cell-table { width: max-content; border-collapse: collapse; table-layout: auto; }
         .cell-table th, .cell-table td { width: 1%; text-align: left; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
-        .cell-table th { position: relative; color: #909399; font-weight: 600; border-bottom: 1px solid #e6eaf0; background: #fafbfd; }
         .cell-table td { color: #303133; border-bottom: 1px solid #f2f4f7; }
         .cell-table td.empty { color: #909399; text-align: center; white-space: normal; }
         .cell-table .col-resize { position: absolute; top: 0; right: 0; display: block; width: 10px; height: 100%; cursor: col-resize; z-index: 1; }
@@ -212,6 +243,8 @@
         }
         @media (max-width: 720px) {
             .home-card { padding: 8px 10px 12px; }
+            /* 手机上每张卡片独占一行。伸展系数小于 1 的卡片否则只会占到一行的一部分。 */
+            .home-row > .home-card, .monitor-row > .home-card { flex: 1 1 100%; }
             .rings { gap: 4px; padding: 8px 0; }
             .ring-chart { max-width: none; }
             .pop .usage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -269,6 +302,7 @@
         #chart { width: 100%; height: 300px; }
         .sys-list { max-width: 760px; padding: 4px 8px 2px; }
         .sys-list div { display: flex; align-items: baseline; gap: 36px; line-height: 34px; }
+        .sys-list div[hidden] { display: none !important; }
         .sys-list span { width: 88px; flex: none; color: #909399; }
         .sys-list b { font-weight: 500; color: #303133; }
         .meter-error { color: #a40000; min-height: 1.2em; text-align: center; }
@@ -404,7 +438,7 @@
             if (document.querySelector(".ring:hover, .pop.open, .pop:hover")) return;
             var cores = (data.cpu_cores || []).map(function (item) { return "<em>" + esc(item.name) + " " + pct(item.percent) + "</em>"; }).join("");
             var mhz = data.cpu_mhz ? Number(data.cpu_mhz).toFixed(0) + " MHz" : "-";
-            document.getElementById("pop-cpu").innerHTML = "<div class='title'>" + esc(data.cpu_model) + "</div><div class='pairs'><div><span>" + esc(I18n.t("home.pop.physical")) + "</span><b>" + data.physical_cores + "</b></div><div><span>" + esc(I18n.t("home.pop.logical")) + "</span><b>" + data.cores + "</b></div><div><span>" + esc(I18n.t("home.pop.freq")) + "</span><b>" + mhz + "</b></div></div><div class='cores'><span>" + esc(I18n.t("home.pop.coreUsage")) + "</span><div class='core-list'>" + (cores || "-") + "</div></div><button type='button' class='more'>" + esc(I18n.t("home.pop.cpuUsage")) + " <i>▾</i></button><div class='fold'><div class='usage'>" + usageCell(I18n.t("home.pop.user"), data.cpu_user) + usageCell(I18n.t("home.pop.system"), data.cpu_system) + usageCell("Nice", data.cpu_nice) + usageCell(I18n.t("home.pop.idle"), data.cpu_idle_percent) + usageCell(I18n.t("home.pop.iowait"), data.cpu_iowait) + usageCell(I18n.t("home.pop.irq"), data.cpu_irq) + usageCell(I18n.t("home.pop.softirq"), data.cpu_softirq) + usageCell(I18n.t("home.pop.steal"), data.cpu_steal) + "</div></div><button type='button' class='more'>" + esc(I18n.t("home.pop.cpuTop")) + " <i>▾</i></button><div class='fold'>" + procRows(data.cpu_top, false) + "</div>";
+            document.getElementById("pop-cpu").innerHTML = "<div class='title'>" + esc(data.cpu_model) + "</div><div class='pairs'><div><span>" + esc(I18n.t("home.pop.physical")) + "</span><b>" + data.physical_cores + "</b></div><div><span>" + esc(I18n.t("home.pop.logical")) + "</span><b>" + data.cores + "</b></div><div><span>" + esc(I18n.t("home.pop.freq")) + "</span><b>" + mhz + "</b></div></div><div class='cores'><span>" + esc(I18n.t("home.pop.coreUsage")) + "</span><div class='core-list'>" + (cores || "-") + "</div></div><button type='button' class='more'>" + esc(I18n.t("home.pop.cpuUsage")) + " <i>▾</i></button><div class='fold'><div class='usage'>" + usageCell(I18n.t("home.pop.user"), data.cpu_user) + usageCell(I18n.t("home.pop.system"), data.cpu_system) + usageCell(I18n.t("home.pop.nice"), data.cpu_nice) + usageCell(I18n.t("home.pop.idle"), data.cpu_idle_percent) + usageCell(I18n.t("home.pop.iowait"), data.cpu_iowait) + usageCell(I18n.t("home.pop.irq"), data.cpu_irq) + usageCell(I18n.t("home.pop.softirq"), data.cpu_softirq) + usageCell(I18n.t("home.pop.steal"), data.cpu_steal) + "</div></div><button type='button' class='more'>" + esc(I18n.t("home.pop.cpuTop")) + " <i>▾</i></button><div class='fold'>" + procRows(data.cpu_top, false) + "</div>";
             document.getElementById("pop-ram").innerHTML = "<div class='title'>" + esc(I18n.t("home.pop.ramTitle")) + "</div><table class='nums'><tr class='k'><td>" + esc(I18n.t("home.pop.total")) + "</td><td>" + esc(I18n.t("home.pop.used")) + "</td><td>" + esc(I18n.t("home.pop.free")) + "</td><td>" + esc(I18n.t("home.pop.available")) + "</td></tr><tr class='v'><td>" + size(data.ram_total) + "</td><td>" + size(data.ram_used) + "</td><td>" + size(data.ram_free) + "</td><td>" + size(data.ram_available) + "</td></tr><tr class='k'><td>" + esc(I18n.t("home.pop.shared")) + "</td><td>" + esc(I18n.t("home.pop.cached")) + "</td><td>" + esc(I18n.t("home.pop.usage")) + "</td><td></td></tr><tr class='v'><td>" + size(data.ram_shared) + "</td><td>" + size(data.ram_cached) + "</td><td>" + pct(data.ram_percent) + "</td><td></td></tr></table><button type='button' class='more'>" + esc(I18n.t("home.pop.ramTop")) + " <i>▾</i></button><div class='fold'>" + procRows(data.ram_top, true) + "</div>";
             document.getElementById("pop-disk").innerHTML = "<div class='kv'><span>" + esc(I18n.t("home.pop.mount")) + "</span><b>" + esc(data.disk_mount) + "</b></div><div class='kv'><span>" + esc(I18n.t("home.pop.type")) + "</span><b>" + esc(data.disk_fstype) + "</b></div><div class='kv'><span>" + esc(I18n.t("home.pop.filesystem")) + "</span><b>" + esc(data.disk_source) + "</b></div><div class='title'>" + esc(I18n.t("home.pop.inode")) + "</div><table class='nums'><tr class='k'><td>" + esc(I18n.t("home.pop.total")) + "</td><td>" + esc(I18n.t("home.pop.used")) + "</td><td>" + esc(I18n.t("home.pop.free")) + "</td><td>" + esc(I18n.t("home.pop.usage")) + "</td></tr><tr class='v'><td>" + data.inode_total + "</td><td>" + data.inode_used + "</td><td>" + data.inode_free + "</td><td>" + pct(data.inode_percent) + "</td></tr></table><div class='title'>" + esc(I18n.t("home.pop.disk")) + "</div><table class='nums'><tr class='k'><td>" + esc(I18n.t("home.pop.total")) + "</td><td>" + esc(I18n.t("home.pop.used")) + "</td><td>" + esc(I18n.t("home.pop.free")) + "</td><td>" + esc(I18n.t("home.pop.usage")) + "</td></tr><tr class='v'><td>" + size(data.disk_total) + "</td><td>" + size(data.disk_used) + "</td><td>" + size(data.disk_free) + "</td><td>" + pct(data.disk_percent) + "</td></tr></table>";
             document.querySelectorAll(".more").forEach(function (button) {
@@ -417,7 +451,7 @@
                     var name = button.getAttribute("data-name");
                     var api = (window.parent && window.parent.layer) || window.layer;
                     function toast(message, ok) {
-                        if (api && api.msg) api.msg(message, { icon: ok ? 1 : 2, time: ok ? 2000 : 3000, shade: 0, shadeClose: true });
+                        if (api && api.msg) api.msg(String(message).replace(/[&<>]/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }), { icon: ok ? 1 : 2, time: ok ? 2000 : 3000, shade: 0, shadeClose: true });
                     }
                     function kill() {
                         fetch("/Home/KillProcess", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pid: Number(pid) }) })
@@ -532,13 +566,44 @@
         function ratLabel(rat) {
             return { lte: "LTE", umts: "WCDMA", gsm: "GSM", cdma: "CDMA", nr: "NR" }[rat] || (rat ? String(rat).toUpperCase() : "-");
         }
+        var airHold = 0;
         var neighborWidths = null;
         function neighborHead(text, index) {
             var width = neighborWidths && neighborWidths[index] ? " style=\"width:" + neighborWidths[index] + "px\"" : "";
             return "<th" + width + "><span class=\"th-text\">" + esc(text) + "</span><i class=\"col-resize\" data-col=\"" + index + "\"></i></th>";
         }
         function paintRadio(data) {
+            var bands = document.getElementById("btn-bands");
+            var apn = document.getElementById("btn-apn");
+            var modes = document.getElementById("btn-modes");
+            var pin = document.getElementById("btn-pin");
+            if (bands) bands.hidden = data.net_bands === false;
+            if (apn) apn.hidden = data.net_apn === false;
+            if (modes) modes.hidden = !data.sim_modes;
+            if (pin) pin.disabled = !data.sim_present;
+            var air = document.getElementById("air-on");
+            if (air && air.dataset.busy !== "1") {
+                var want = !!data.sim_airplane;
+                if (Date.now() < airHold && air.checked !== want) {
+                    /* 采样可能还是切换前的缓存，先保持用户刚拨的位置。 */
+                } else {
+                    air.checked = want;
+                    airHold = 0;
+                }
+            }
             document.getElementById("sim-operator").textContent = data.sim_operator || "-";
+            var reg = data.sim_reg || "offline";
+            var regEl = document.getElementById("sim-reg");
+            regEl.className = "reg-tag " + (reg === "home" || reg === "roaming" ? "reg-ok" : (reg === "nosim" || reg === "pin" || reg === "denied" ? "reg-bad" : "reg-idle"));
+            regEl.textContent = I18n.t("cell.reg." + reg);
+            var dataEl = document.getElementById("sim-data");
+            if (data.sim_data) {
+                var extra = data.sim_ip ? (" " + data.sim_ip) : "";
+                var dur = data.sim_seconds ? (" · " + formatDuration(data.sim_seconds)) : "";
+                dataEl.textContent = I18n.t("cell.dataOn") + extra + dur;
+            } else {
+                dataEl.textContent = I18n.t("cell.dataOff");
+            }
             document.getElementById("sim-number").textContent = data.sim_number || "-";
             var access = data.sim_access || {};
             var fallback = ["cell.band", "cell.tac", "cell.pci", "cell.eci", "cell.earfcn", "cell.rsrp", "cell.rsrq", "cell.sinr"];
@@ -610,7 +675,8 @@
             document.getElementById("cpu-foot").textContent = I18n.t("home.cores", { used: data.cpu_used_cores.toFixed(2), cores: data.cores });
             document.getElementById("ram-foot").textContent = size(data.ram_used) + " / " + size(data.ram_total);
             document.getElementById("disk-foot").textContent = size(data.disk_used) + " / " + size(data.disk_total);
-            document.getElementById("sys-imei").textContent = data.imei || "-";
+            document.getElementById("sys-imei-row").hidden = !data.imei_show;
+            document.getElementById("sys-imei").textContent = data.imei_show ? (data.imei || "-") : "";
             paintRadio(data);
         }
         async function loadMetrics() {
@@ -674,11 +740,28 @@
                 clearTimeout(timer);
                 timer = setTimeout(function () { pop.classList.remove("open"); }, 250);
             }
-            ring.addEventListener("mouseenter", show);
-            ring.addEventListener("mouseleave", hide);
-            ring.addEventListener("click", show);
-            pop.addEventListener("mouseenter", show);
-            pop.addEventListener("mouseleave", hide);
+            var touchUi = (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || ("ontouchstart" in window);
+            if (touchUi) {
+                ring.addEventListener("click", function (event) {
+                    event.stopPropagation();
+                    if (pop.classList.contains("open")) {
+                        pop.classList.remove("open");
+                        return;
+                    }
+                    document.querySelectorAll(".pop.open").forEach(function (item) { item.classList.remove("open"); });
+                    show();
+                });
+                document.addEventListener("click", function (event) {
+                    if (pop.contains(event.target) || ring.contains(event.target)) return;
+                    pop.classList.remove("open");
+                });
+            } else {
+                ring.addEventListener("mouseenter", show);
+                ring.addEventListener("mouseleave", hide);
+                ring.addEventListener("click", show);
+                pop.addEventListener("mouseenter", show);
+                pop.addEventListener("mouseleave", hide);
+            }
         });
         var uptimeBase = null;
         function formatDuration(total) {
@@ -799,6 +882,80 @@
                 }
             });
         }
+        function apnDialog(data) {
+            var api = (window.parent && window.parent.layer) || window.layer;
+            if (!api || !api.open) return;
+            var css = "<style>.apn-box{background:#fff}.apn-body{padding:12px 16px 4px}.apn-row{display:flex;align-items:center;gap:12px;margin:0 0 10px}.apn-row span{width:72px;flex:none;color:#606266}.apn-row input,.apn-row select{flex:1;height:32px;border:1px solid #dcdfe6;border-radius:3px;padding:0 8px;background:#fff;color:#303133}.apn-error{margin:0 0 8px;color:#c45656;font-size:13px}.apn-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid #e4e7ed}</style>";
+            var ip = data.ip || "ipv4v6";
+            var auth = data.auth || "none";
+            function option(value, label) { return "<option value=\"" + value + "\"" + (value === ip || value === auth ? " selected" : "") + ">" + esc(label) + "</option>"; }
+            var body = data.error ? "<p class=\"apn-error\">" + esc(I18n.text(data.error)) + "</p>" : "";
+            body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.name")) + "</span><input id=\"apn-name\" value=\"" + esc(data.apn || "") + "\"></label>";
+            body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.ip")) + "</span><select id=\"apn-ip\">" + option("ipv4v6", I18n.t("apn.ipv4v6")) + option("ipv4", I18n.t("apn.ipv4")) + option("ipv6", I18n.t("apn.ipv6")) + "</select></label>";
+            body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.user")) + "</span><input id=\"apn-user\" value=\"" + esc(data.user || "") + "\"></label>";
+            body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.password")) + "</span><input id=\"apn-password\" type=\"password\" value=\"" + esc(data.password || "") + "\"></label>";
+            body += "<label class=\"apn-row\"><span>" + esc(I18n.t("apn.auth")) + "</span><select id=\"apn-auth\">" + ["none", "pap", "chap", "pap-chap"].map(function (value) { return "<option value=\"" + value + "\"" + (value === auth ? " selected" : "") + ">" + esc(I18n.t("apn." + (value === "pap-chap" ? "both" : value === "none" ? "none" : value))) + "</option>"; }).join("") + "</select></label>";
+            var html = css + "<div class=\"apn-box\"><div class=\"apn-body\">" + body + "</div><div class=\"apn-foot\"><button type=\"button\" class=\"layui-btn layui-btn-primary layui-btn-sm\" id=\"apn-cancel\">" + esc(I18n.t("apn.cancel")) + "</button><button type=\"button\" class=\"layui-btn layui-btn-sm\" id=\"apn-save\">" + esc(I18n.t("apn.save")) + "</button></div></div>";
+            var view = window.parent || window;
+            api.open({
+                type: 1,
+                title: I18n.t("apn.title"),
+                shadeClose: true,
+                area: [Math.max(320, Math.min(420, view.innerWidth - 32)) + "px", "auto"],
+                content: html,
+                success: function (layero, index) {
+                    var root = layero[0] || layero;
+                    var content = root.querySelector(".layui-layer-content");
+                    if (content) { content.style.overflow = "visible"; content.style.padding = "0"; content.style.height = "auto"; }
+                    var cancel = root.querySelector("#apn-cancel");
+                    if (cancel) cancel.onclick = function () { api.close(index); };
+                    var save = root.querySelector("#apn-save");
+                    if (!save) return;
+                    save.onclick = function () {
+                        if (save.disabled) return;
+                        var old = root.querySelector(".apn-error");
+                        if (old) old.remove();
+                        save.disabled = true;
+                        var payload = {
+                            apn: root.querySelector("#apn-name").value.trim(),
+                            ip: root.querySelector("#apn-ip").value,
+                            user: root.querySelector("#apn-user").value.trim(),
+                            password: root.querySelector("#apn-password").value,
+                            auth: root.querySelector("#apn-auth").value
+                        };
+                        fetch("/Home/Apn", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+                            .then(function (response) { return response.json(); })
+                            .then(function (result) {
+                                save.disabled = false;
+                                if (result && result.error === "error.session") { window.top.location.href = "/login"; return; }
+                                if (result && result.error) {
+                                    var fail = root.ownerDocument.createElement("p");
+                                    fail.className = "apn-error";
+                                    fail.textContent = I18n.text(result.error);
+                                    root.querySelector(".apn-body").prepend(fail);
+                                    return;
+                                }
+                                api.close(index);
+                                api.msg(I18n.t("apn.saved"), { icon: 1, time: 2000, shade: 0 });
+                            })
+                            .catch(function () { save.disabled = false; });
+                    };
+                }
+            });
+        }
+        document.getElementById("btn-apn").onclick = function () {
+            var button = this;
+            if (button.disabled) return;
+            button.disabled = true;
+            fetch("/Home/Apn", { credentials: "same-origin" })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    button.disabled = false;
+                    if (data && data.error === "error.session") { window.top.location.href = "/login"; return; }
+                    apnDialog(data || {});
+                })
+                .catch(function () { button.disabled = false; apnDialog({ error: "error.apn.modem" }); });
+        };
         document.getElementById("btn-bands").onclick = function () {
             var button = this;
             if (button.disabled) return;
@@ -812,14 +969,288 @@
                 })
                 .catch(function () { button.disabled = false; bandDialog({ error: "error.band.modem" }); });
         };
+        function toast(message, ok) {
+            var api = (window.parent && window.parent.layer) || window.layer;
+            if (api && api.msg) api.msg(String(message).replace(/[&<>]/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }), { icon: ok ? 1 : 2, time: ok ? 2000 : 3000, shade: 0, shadeClose: true });
+        }
+        function ask(text, next) {
+            var api = (window.parent && window.parent.layer) || window.layer;
+            if (api && api.confirm) {
+                api.confirm(text, { title: false }, function (index) { api.close(index); next(); });
+                return;
+            }
+            if (window.confirm(text)) next();
+        }
+        function layerWide(max) {
+            var view = window.parent || window;
+            return Math.max(280, Math.min(max, view.innerWidth - 32)) + "px";
+        }
+        function ratWord(id) {
+            return I18n.t("cell.mode." + id);
+        }
+        function modeLabel(item) {
+            if (!item || !item.allowed || !item.allowed.length) return "";
+            if (!item.preferred || item.allowed.length < 2) return I18n.t("cell.mode.only", { rat: ratWord(item.allowed[0]) });
+            var order = { "4g": 0, "3g": 1, "2g": 2 };
+            var rest = item.allowed.filter(function (id) { return id !== item.preferred; }).sort(function (a, b) { return order[a] - order[b]; });
+            return I18n.t("cell.mode.prefer", { rat: ratWord(item.preferred), rest: rest.map(ratWord).join(I18n.t("cell.mode.sep")) });
+        }
+        function sameMode(left, right) {
+            if (!left || !right) return false;
+            return JSON.stringify(left.allowed || []) === JSON.stringify(right.allowed || []) && (left.preferred || "") === (right.preferred || "");
+        }
+        function modeDialog(data) {
+            var api = (window.parent && window.parent.layer) || window.layer;
+            if (!api || !api.open) return;
+            var modes = data.modes || [];
+            var css = "<style>.mode-box{background:#fff}.mode-body{max-height:calc(70vh - 108px);overflow:auto;padding:12px 16px 4px}.mode-error{margin:0 0 8px;color:#c45656;font-size:13px}.mode-list{display:flex;flex-direction:column;gap:8px}.mode-list label{display:flex;align-items:flex-start;gap:8px;color:#303133}.mode-list input{margin-top:3px;accent-color:#2f7bff}.mode-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid #e4e7ed}</style>";
+            var body = data.error ? "<p class=\"mode-error\">" + esc(I18n.text(data.error)) + "</p>" : "";
+            body += "<div class=\"mode-list\">" + modes.map(function (item, index) {
+                var on = sameMode(item, data.current) ? " checked" : "";
+                return "<label><input type=\"radio\" name=\"net-mode\" value=\"" + index + "\"" + on + "><span>" + esc(modeLabel(item)) + "</span></label>";
+            }).join("") + "</div>";
+            var html = css + "<div class=\"mode-box\"><div class=\"mode-body\">" + body + "</div><div class=\"mode-foot\"><button type=\"button\" class=\"layui-btn layui-btn-primary layui-btn-sm\" id=\"mode-cancel\">" + esc(I18n.t("cell.mode.cancel")) + "</button>" + (data.error ? "" : "<button type=\"button\" class=\"layui-btn layui-btn-sm\" id=\"mode-save\">" + esc(I18n.t("cell.mode.save")) + "</button>") + "</div></div>";
+            api.open({
+                type: 1,
+                title: I18n.t("cell.mode.title"),
+                shadeClose: true,
+                area: [layerWide(420), "auto"],
+                content: html,
+                success: function (layero, index) {
+                    var root = layero[0] || layero;
+                    var content = root.querySelector(".layui-layer-content");
+                    if (content) { content.style.overflow = "visible"; content.style.padding = "0"; content.style.height = "auto"; }
+                    var cancel = root.querySelector("#mode-cancel");
+                    if (cancel) cancel.onclick = function () { api.close(index); };
+                    var save = root.querySelector("#mode-save");
+                    if (!save) return;
+                    save.onclick = function () {
+                        if (save.disabled) return;
+                        var picked = root.querySelector("input[name=net-mode]:checked");
+                        var old = root.querySelector(".mode-error");
+                        if (old) old.remove();
+                        if (!picked) return;
+                        var item = modes[Number(picked.value)];
+                        if (!item) return;
+                        save.disabled = true;
+                        var previous = save.textContent;
+                        save.textContent = I18n.t("cell.mode.saving");
+                        fetch("/Home/Modes", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ allowed: item.allowed, preferred: item.preferred || "" }) })
+                            .then(function (response) { return response.json(); })
+                            .then(function (result) {
+                                save.disabled = false;
+                                save.textContent = previous;
+                                if (result && result.error === "error.session") { window.top.location.href = "/login"; return; }
+                                if (result && result.error) {
+                                    var fail = root.ownerDocument.createElement("p");
+                                    fail.className = "mode-error";
+                                    fail.textContent = I18n.text(result.error);
+                                    root.querySelector(".mode-body").prepend(fail);
+                                    return;
+                                }
+                                api.close(index);
+                                toast(I18n.t("cell.mode.saved"), true);
+                            })
+                            .catch(function () { save.disabled = false; save.textContent = previous; });
+                    };
+                }
+            });
+        }
+        function pinDialog(data) {
+            var api = (window.parent && window.parent.layer) || window.layer;
+            if (!api || !api.open) return;
+            var css = "<style>.pin-box{background:#fff}.pin-body{max-height:calc(70vh - 120px);overflow:auto;padding:12px 16px 4px}.pin-error{margin:0 0 8px;color:#c45656;font-size:13px}.pin-state{margin:0 0 8px;color:#303133}.pin-note{margin:0 0 8px;color:#909399;font-size:12px}.pin-row{display:flex;align-items:center;gap:12px;margin:0 0 10px}.pin-row span{width:72px;flex:none;color:#606266}.pin-row input{flex:1;min-width:0;height:32px;border:1px solid #dcdfe6;border-radius:3px;padding:0 8px}.pin-act{display:flex;justify-content:flex-end;margin:0 0 12px}.pin-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid #e4e7ed}</style>";
+            var body = data.error ? "<p class=\"pin-error\">" + esc(I18n.text(data.error)) + "</p>" : "";
+            if (!data.error && data.present === false) body += "<p class=\"pin-state\">" + esc(I18n.t("cell.pin.absent")) + "</p>";
+            if (!data.error && data.present) {
+                var enabled = data.enabled === true ? I18n.t("cell.pin.enabled") : (data.enabled === false ? I18n.t("cell.pin.disabled") : "");
+                var locked = data.lock === "none" ? I18n.t("cell.pin.unlocked") : I18n.t("cell.pin.locked");
+                body += "<p class=\"pin-state\">" + esc([enabled, locked].filter(Boolean).join(" · ")) + "</p>";
+                var tries = data.lock === "puk" ? data.puk_retries : data.pin_retries;
+                if (tries != null) body += "<p class=\"pin-note\">" + esc(I18n.t("cell.pin.retries", { n: tries })) + "</p>";
+                function row(id, label, kind) {
+                    return "<label class=\"pin-row\"><span>" + esc(label) + "</span><input id=\"" + id + "\" type=\"password\" inputmode=\"numeric\" autocomplete=\"off\" data-kind=\"" + kind + "\"></label>";
+                }
+                function block(action, title, rows) {
+                    return rows + "<div class=\"pin-act\"><button type=\"button\" class=\"layui-btn layui-btn-sm\" data-action=\"" + action + "\">" + esc(title) + "</button></div>";
+                }
+                if (data.lock === "pin") body += block("unlock", I18n.t("cell.pin.unlock"), row("pin-code", I18n.t("cell.pin.pin"), "pin"));
+                else if (data.lock === "puk") body += block("puk", I18n.t("cell.pin.puk"), row("pin-puk", I18n.t("cell.pin.pukCode"), "puk") + row("pin-next", I18n.t("cell.pin.newPin"), "pin"));
+                else {
+                    if (data.enabled !== true) body += block("enable", I18n.t("cell.pin.enable"), row("pin-enable", I18n.t("cell.pin.pin"), "pin"));
+                    if (data.enabled !== false) {
+                        body += block("disable", I18n.t("cell.pin.disable"), row("pin-disable", I18n.t("cell.pin.pin"), "pin"));
+                        body += block("change", I18n.t("cell.pin.change"), row("pin-old", I18n.t("cell.pin.oldPin"), "pin") + row("pin-new", I18n.t("cell.pin.newPin"), "pin"));
+                    }
+                }
+            }
+            var html = css + "<div class=\"pin-box\"><div class=\"pin-body\">" + body + "</div><div class=\"pin-foot\"><button type=\"button\" class=\"layui-btn layui-btn-primary layui-btn-sm\" id=\"pin-cancel\">" + esc(I18n.t("cell.pin.cancel")) + "</button></div></div>";
+            api.open({
+                type: 1,
+                title: I18n.t("cell.pin.title"),
+                shadeClose: true,
+                area: [layerWide(420), "auto"],
+                content: html,
+                success: function (layero, index) {
+                    var root = layero[0] || layero;
+                    var content = root.querySelector(".layui-layer-content");
+                    if (content) { content.style.overflow = "visible"; content.style.padding = "0"; content.style.height = "auto"; }
+                    var cancel = root.querySelector("#pin-cancel");
+                    if (cancel) cancel.onclick = function () { api.close(index); };
+                    root.querySelectorAll("[data-action]").forEach(function (button) {
+                        button.onclick = function () {
+                            if (button.disabled) return;
+                            var action = button.getAttribute("data-action");
+                            var fields = [];
+                            var node = button.parentElement;
+                            while (node && node.previousElementSibling && node.previousElementSibling.classList && node.previousElementSibling.classList.contains("pin-row")) {
+                                fields.unshift(node.previousElementSibling.querySelector("input"));
+                                node = node.previousElementSibling;
+                            }
+                            var pin = "";
+                            var next = "";
+                            var puk = "";
+                            if (action === "change") {
+                                pin = fields[0] ? fields[0].value.trim() : "";
+                                next = fields[1] ? fields[1].value.trim() : "";
+                            } else if (action === "puk") {
+                                puk = fields[0] ? fields[0].value.trim() : "";
+                                next = fields[1] ? fields[1].value.trim() : "";
+                            } else {
+                                pin = fields[0] ? fields[0].value.trim() : "";
+                            }
+                            var old = root.querySelector(".pin-error");
+                            if (old) old.remove();
+                            function show(key) {
+                                var fail = root.ownerDocument.createElement("p");
+                                fail.className = "pin-error";
+                                fail.textContent = I18n.t(key);
+                                root.querySelector(".pin-body").prepend(fail);
+                            }
+                            if ((action !== "puk" && !/^\d{4,8}$/.test(pin)) || (action === "change" && !/^\d{4,8}$/.test(next)) || (action === "puk" && !/^\d{4,8}$/.test(next))) {
+                                show("error.cell.pin");
+                                return;
+                            }
+                            if (action === "puk" && !/^\d{8}$/.test(puk)) {
+                                show("error.cell.puk");
+                                return;
+                            }
+                            var tries = action === "puk" ? data.puk_retries : data.pin_retries;
+                            var payload = { action: action, pin: pin, next: next, puk: puk, confirmed: false };
+                            function send() {
+                                button.disabled = true;
+                                var previous = button.textContent;
+                                button.textContent = I18n.t("cell.pin.saving");
+                                fetch("/Home/Pin", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+                                    .then(function (response) { return response.json(); })
+                                    .then(function (result) {
+                                        button.disabled = false;
+                                        button.textContent = previous;
+                                        payload.pin = "";
+                                        payload.next = "";
+                                        payload.puk = "";
+                                        if (result && result.error === "error.session") { window.top.location.href = "/login"; return; }
+                                        if (result && result.error === "error.cell.pinLast") {
+                                            payload.pin = pin;
+                                            payload.next = next;
+                                            payload.puk = puk;
+                                            ask(I18n.t("cell.pin.last"), function () { payload.confirmed = true; send(); });
+                                            return;
+                                        }
+                                        if (result && result.error) { show(result.error.indexOf("error.") === 0 ? result.error : "error.cell.pinFail"); return; }
+                                        fields.forEach(function (input) { if (input) input.value = ""; });
+                                        api.close(index);
+                                        toast(I18n.t("cell.pin.saved"), true);
+                                    })
+                                    .catch(function () { button.disabled = false; button.textContent = previous; });
+                            }
+                            if (tries === 1) ask(I18n.t("cell.pin.last"), function () { payload.confirmed = true; send(); });
+                            else send();
+                        };
+                    });
+                }
+            });
+        }
+        document.getElementById("btn-modes").onclick = function () {
+            var button = this;
+            if (button.disabled || button.hidden) return;
+            button.disabled = true;
+            fetch("/Home/Modes", { credentials: "same-origin" })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    button.disabled = false;
+                    if (data && data.error === "error.session") { window.top.location.href = "/login"; return; }
+                    modeDialog(data || {});
+                })
+                .catch(function () { button.disabled = false; modeDialog({ error: "error.cell.modem" }); });
+        };
+        document.getElementById("btn-pin").onclick = function () {
+            var button = this;
+            if (button.disabled) return;
+            button.disabled = true;
+            fetch("/Home/Pin", { credentials: "same-origin" })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    button.disabled = false;
+                    if (data && data.error === "error.session") { window.top.location.href = "/login"; return; }
+                    if (data && !data.error && data.present === false) button.disabled = true;
+                    pinDialog(data || {});
+                })
+                .catch(function () { button.disabled = false; pinDialog({ error: "error.cell.modem" }); });
+        };
+        document.getElementById("air-on").addEventListener("change", function () {
+            var input = this;
+            var on = input.checked;
+            input.dataset.busy = "1";
+            input.disabled = true;
+            fetch("/Home/Airplane", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: on }) })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    input.disabled = false;
+                    input.dataset.busy = "";
+                    if (data && data.error === "error.session") { window.top.location.href = "/login"; return; }
+                    if (data && data.error) {
+                        input.checked = !on;
+                        toast(I18n.text(data.error), false);
+                        return;
+                    }
+                    airHold = Date.now() + 12000;
+                    toast(I18n.t("cell.saved"), true);
+                })
+                .catch(function () {
+                    input.disabled = false;
+                    input.dataset.busy = "";
+                    input.checked = !on;
+                    toast(I18n.t("error.cell.air"), false);
+                });
+        });
         bindNeighborResize();
         paintRadio({});
         loadMetrics();
         if (window.EventSource) {
             var source = new EventSource("/events");
+            var lastPush = Date.now();
+            // 设备重启或登录失效后，数据流会断掉且不再重连，页面却还停在旧数字上。
+            // 所以定时看一眼：登录失效就回登录页；只是流断了就重新载入本页接上。
+            var probe = function () {
+                fetch("/Home/Metrics", { credentials: "same-origin" })
+                    .then(function (response) { return response.json(); })
+                    .then(function (data) {
+                        if (data && data.error === "error.session") { window.top.location.href = "/login"; return; }
+                        if (source.readyState === 2) window.location.reload();
+                    })
+                    .catch(function () {});
+            };
+            setInterval(function () {
+                if (source.readyState === 2) { probe(); return; }
+                if (document.hidden || Date.now() - lastPush < 15000) return;
+                lastPush = Date.now();
+                probe();
+            }, 5000);
             source.addEventListener("metrics", function (event) {
                 try {
                     var data = JSON.parse(event.data);
+                    lastPush = Date.now();
                     if (data && !data.error) {
                         latest = data;
                         paintBoard(data);
@@ -835,6 +1266,30 @@
         } else {
             setInterval(loadMetrics, 2000);
         }
+        var reboot = document.getElementById("btn-reboot");
+        if (reboot) reboot.onclick = function () {
+            var askText = I18n.t("home.rebootAsk");
+            var go = function () {
+                reboot.disabled = true;
+                fetch("/Home/Reboot", { method: "POST", credentials: "same-origin" })
+                    .then(function (response) { return response.json(); })
+                    .then(function (data) {
+                        if (data && data.error === "error.session") { window.top.location.href = "/login"; return; }
+                        if (data && data.error) {
+                            reboot.disabled = false;
+                            var api = (window.parent && window.parent.layer) || window.layer;
+                            if (api && api.msg) api.msg(String(I18n.text(data.error)).replace(/[&<>]/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }), { icon: 2, time: 2500 });
+                        } else {
+                            var api = (window.parent && window.parent.layer) || window.layer;
+                            if (api && api.msg) api.msg(I18n.t("home.rebooting"), { icon: 1, time: 4000 });
+                        }
+                    })
+                    .catch(function () { reboot.disabled = false; });
+            };
+            var api = (window.parent && window.parent.layer) || window.layer;
+            if (api && api.confirm) api.confirm(askText, { title: false }, function (index) { api.close(index); go(); });
+            else if (window.confirm(askText)) go();
+        };
     </script>
 </body>
 </html>

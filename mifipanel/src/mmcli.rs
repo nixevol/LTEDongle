@@ -22,14 +22,37 @@ pub fn list_sms(modem: u32) -> Result<Vec<(String, String)>, String> {
 
 pub fn read_sms(modem: u32, sid: &str) -> Result<Sms, String> {
     require_id(sid)?;
+    // 优先要 JSON：换行、冒号都原样带回来。普通输出里多行短信只能靠猜，正文还能冒充“号码”那一行。
+    if let Ok(text) = run(&["-m".into(), modem.to_string(), "-s".into(), sid.into(), "-J".into()]) {
+        if let Some(sms) = parse_detail_json(sid, &text) {
+            return Ok(sms);
+        }
+    }
     let text = run(&["-m".into(), modem.to_string(), "-s".into(), sid.into()])?;
     Ok(parse_detail(sid, &text))
+}
+
+pub(crate) fn parse_detail_json(sid: &str, text: &str) -> Option<Sms> {
+    let value: serde_json::Value = serde_json::from_str(text.trim()).ok()?;
+    let sms = value.get("sms")?;
+    let pick = |group: &str, key: &str| -> String {
+        let found = sms.get(group).and_then(|item| item.get(key)).and_then(|item| item.as_str()).unwrap_or("");
+        if found == "--" { String::new() } else { found.to_string() }
+    };
+    let out = Sms {
+        sid: sid.to_string(),
+        state: pick("properties", "state"),
+        tel: pick("content", "number"),
+        text: pick("content", "text"),
+        timestamp: pick("properties", "timestamp"),
+    };
+    if out.state.is_empty() && out.tel.is_empty() && out.text.is_empty() { None } else { Some(out) }
 }
 
 pub fn create_sms(modem: u32, tel: &str, text: &str) -> Result<String, String> {
     let tel = clean_number(tel)?;
     let text = clean_text(text)?;
-    let spec = format!("text='{text}',number='{tel}'");
+    let spec = format!("text={},number='{tel}'", quote_text(&text));
     let out = run(&[
         "-m".into(),
         modem.to_string(),
@@ -40,7 +63,8 @@ pub fn create_sms(modem: u32, tel: &str, text: &str) -> Result<String, String> {
 
 pub fn send_sms(sid: &str) -> Result<(), String> {
     require_id(sid)?;
-    let out = run(&["-s".into(), sid.into(), "--send".into()])?;
+    // 发短信要等网络回执，信号差时要几十秒，时限给长一些。
+    let out = run_within(&["-s".into(), sid.into(), "--send".into()], std::time::Duration::from_secs(90))?;
     let low = out.to_ascii_lowercase();
     if low.contains("successfully sent") {
         Ok(())
@@ -93,47 +117,90 @@ pub struct Neighbor {
     pub quality: String,
 }
 
+/// 首页网络卡片用的注册和数据连接。跟小区参数一起放进 `radio()` 的 10 秒缓存，采样循环不再额外跑命令。
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct Link {
+    /// offline / nosim / pin / airplane / home / roaming / denied / searching
+    pub reg: String,
+    pub data: bool,
+    pub ip: String,
+    pub seconds: u64,
+    pub sim: bool,
+    pub modes: bool,
+    pub airplane: bool,
+}
+
 #[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct Radio {
     pub operator: String,
     pub number: String,
     pub access: Access,
     pub neighbors: Vec<Neighbor>,
+    pub link: Link,
+}
+
+struct RadioSlot {
+    at: std::time::Instant,
+    modem: u32,
+    value: Radio,
+}
+
+static RADIO_CACHE: std::sync::Mutex<Option<RadioSlot>> = std::sync::Mutex::new(None);
+/// 刷新时只允许一个线程去跑外部命令。缓存锁本身不包住这些命令。
+static RADIO_GATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub fn invalidate_radio() {
+    *RADIO_CACHE.lock().unwrap_or_else(|err| err.into_inner()) = None;
 }
 
 pub fn radio(modem: u32) -> Radio {
-    use std::time::{Duration, Instant};
-    struct Slot {
-        at: Instant,
-        modem: u32,
-        value: Radio,
+    if let Some(value) = cached_radio(modem) {
+        return value;
     }
-    static CACHE: std::sync::Mutex<Option<Slot>> = std::sync::Mutex::new(None);
-    let mut slot = CACHE.lock().unwrap_or_else(|err| err.into_inner());
-    if let Some(cache) = slot.as_ref() {
-        if cache.modem == modem && cache.at.elapsed() < Duration::from_secs(10) {
-            return cache.value.clone();
-        }
+    let _refresh = RADIO_GATE.lock().unwrap_or_else(|err| err.into_inner());
+    if let Some(value) = cached_radio(modem) {
+        return value;
     }
     let value = radio_now(modem);
-    *slot = Some(Slot { at: Instant::now(), modem, value: value.clone() });
+    *RADIO_CACHE.lock().unwrap_or_else(|err| err.into_inner()) = Some(RadioSlot {
+        at: std::time::Instant::now(),
+        modem,
+        value: value.clone(),
+    });
     value
 }
 
-fn radio_now(modem: u32) -> Radio {
+fn cached_radio(modem: u32) -> Option<Radio> {
+    let slot = RADIO_CACHE.lock().unwrap_or_else(|err| err.into_inner());
+    let cache = slot.as_ref()?;
+    if cache.modem == modem && cache.at.elapsed() < std::time::Duration::from_secs(10) {
+        Some(cache.value.clone())
+    } else {
+        None
+    }
+}
+
+fn radio_now(_modem: u32) -> Radio {
+    let Ok(modem) = active_modem() else {
+        return offline_radio();
+    };
     let mut found = Radio::default();
+    let mut facts = ModemFacts::default();
     if let Ok(info) = run(&["-m".into(), modem.to_string(), "-K".into()]) {
         let map = parse_kv(&info);
+        facts = facts_from_map(&map);
         let name = kv_first(&map, &["modem.3gpp.operator-name", "modem.3gpp.operator-code"]);
         let code = kv_first(&map, &["modem.3gpp.operator-code"]);
-        found.operator = match (name.is_empty(), code.is_empty()) {
-            (true, true) => "-".into(),
-            (false, true) => name,
-            (true, false) => code,
-            (false, false) if name == code => name,
-            (false, false) => format!("{name} ({code})"),
-        };
+        found.operator = format_operator(&name, &code);
         found.number = own_number(&map);
+        let state = kv_first(&map, &["modem.generic.state"]);
+        if !serving(&state) {
+            let home = sim_operator(&map);
+            if !home.is_empty() {
+                found.operator = home;
+            }
+        }
+        crate::radio_adapt::mark_apn();
     }
     if found.operator.is_empty() {
         found.operator = "-".into();
@@ -151,18 +218,26 @@ fn radio_now(modem: u32) -> Radio {
     if let Ok(signal) = run(&["-m".into(), modem.to_string(), "--signal-get".into(), "-K".into()]) {
         merge_signal(&mut fallback_access, &parse_kv(&signal));
     }
-    if let Some((access, neighbors)) = qmi_radio() {
-        found.access = access;
-        found.neighbors = neighbors;
-    } else if access_known(&fallback_access) {
-        found.access = fallback_access;
-        found.neighbors = fallback_neighbors;
-    } else {
+    let (access, neighbors) = crate::radio_adapt::combine((fallback_access, fallback_neighbors), qmi_radio());
+    found.access = access;
+    found.neighbors = neighbors;
+    if found.access.items.is_empty() {
         found.access = lte_access("", "", "", "", "", "", "", "");
     }
     if found.access.band.is_empty() {
         found.access.band = "-".into();
     }
+    found.link = finish_link(&facts);
+    found
+}
+
+fn offline_radio() -> Radio {
+    let mut found = Radio::default();
+    found.operator = "-".into();
+    found.number = "-".into();
+    found.access = lte_access("", "", "", "", "", "", "", "");
+    found.access.band = "-".into();
+    found.link.reg = "offline".into();
     found
 }
 
@@ -188,6 +263,33 @@ fn kv_first(map: &std::collections::BTreeMap<String, String>, keys: &[&str]) -> 
         }
     }
     String::new()
+}
+
+fn format_operator(name: &str, code: &str) -> String {
+    match (name.is_empty(), code.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => name.to_string(),
+        (true, false) => code.to_string(),
+        (false, false) if name == code => name.to_string(),
+        (false, false) => format!("{name} ({code})"),
+    }
+}
+
+fn serving(state: &str) -> bool {
+    matches!(state, "registered" | "connecting" | "connected" | "disconnecting")
+}
+
+fn sim_operator(map: &std::collections::BTreeMap<String, String>) -> String {
+    let path = kv_first(map, &["modem.generic.sim"]);
+    let Some(index) = path.rsplit('/').next() else { return String::new() };
+    if index.is_empty() || !index.chars().all(|ch| ch.is_ascii_digit()) {
+        return String::new();
+    }
+    let Ok(text) = run(&["-i".into(), index.into(), "-K".into()]) else { return String::new() };
+    let sim = parse_kv(&text);
+    let name = kv_first(&sim, &["sim.properties.operator-name"]);
+    let code = kv_first(&sim, &["sim.properties.operator-code"]);
+    format_operator(&name, &code)
 }
 
 fn own_number(map: &std::collections::BTreeMap<String, String>) -> String {
@@ -300,10 +402,12 @@ fn neighbor_from_fields(rat: &str, fields: &[(String, String)]) -> Neighbor {
 }
 
 pub fn category(state: &str) -> Option<&'static str> {
+    // stored 是存在卡或模块里、还没发出去的；sending 是正在发的。都要能在页面上看到和删掉，
+    // 否则它们一直占着存储，页面上却找不到。receiving 是长短信还没收齐，收齐后会变成 received。
     match state {
         "received" => Some("received"),
-        "sent" => Some("sent"),
-        "unknown" => Some("draft"),
+        "sent" | "sending" => Some("sent"),
+        "unknown" | "stored" => Some("draft"),
         _ => None,
     }
 }
@@ -316,11 +420,36 @@ fn mmcli_bin() -> &'static str {
     }
 }
 
-fn run(args: &[String]) -> Result<String, String> {
-    let output = Command::new(mmcli_bin())
-        .args(args)
-        .output()
-        .map_err(|err| format!("error.mmcli.start|{err}"))?;
+/// 跑一条外部命令，超过时限就结束它。基带或 ModemManager 卡死时，不能让面板跟着一直等。
+pub(crate) fn output_within(mut cmd: Command, limit: std::time::Duration) -> std::io::Result<std::process::Output> {
+    use std::process::Stdio;
+    let child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let pid = child.id();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(child.wait_with_output());
+    });
+    match rx.recv_timeout(limit) {
+        Ok(result) => result,
+        Err(_) => {
+            #[cfg(target_os = "linux")]
+            unsafe {
+                libc::kill(pid as i32, libc::SIGKILL);
+            }
+            let _ = pid;
+            Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "timed out"))
+        }
+    }
+}
+
+pub(crate) fn run(args: &[String]) -> Result<String, String> {
+    run_within(args, std::time::Duration::from_secs(20))
+}
+
+pub(crate) fn run_within(args: &[String], limit: std::time::Duration) -> Result<String, String> {
+    let mut cmd = Command::new(mmcli_bin());
+    cmd.args(args);
+    let output = output_within(cmd, limit).map_err(|err| format!("error.mmcli.start|{err}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     let text = if stdout.trim().is_empty() {
@@ -330,9 +459,14 @@ fn run(args: &[String]) -> Result<String, String> {
     } else {
         format!("{}\n{}", stdout.trim(), stderr.trim())
     };
-    let empty_inbox = text.to_ascii_lowercase().contains("no sms messages were found");
+    let lower = text.to_ascii_lowercase();
+    let empty_inbox = lower.contains("no sms messages were found");
     if output.status.success() || empty_inbox {
         Ok(text)
+    } else if lower.contains("couldn't find modem") {
+        Err("error.band.modem".into())
+    } else if lower.contains("not enabled yet") || lower.contains("wrongstate") || lower.contains("failed state") {
+        Err("error.mmcli.notReady".into())
     } else if text.is_empty() {
         Err("error.mmcli.empty".into())
     } else {
@@ -357,7 +491,7 @@ fn clean_number(tel: &str) -> Result<String, String> {
 }
 
 fn clean_text(text: &str) -> Result<String, String> {
-    let text = text.trim().replace(['\r', '\n', '\'', '"'], " ");
+    let text = text.trim().replace("\r\n", "\n").replace('\r', "\n");
     if text.is_empty() {
         return Err("error.sms.empty".into());
     }
@@ -367,9 +501,22 @@ fn clean_text(text: &str) -> Result<String, String> {
     Ok(text)
 }
 
+/// mmcli 的参数用引号包住内容。正文里没有单引号就用单引号包，否则用双引号包；
+/// 两种引号都有时，把双引号换成单引号，保住其余内容。
+fn quote_text(text: &str) -> String {
+    if !text.contains('\'') {
+        format!("'{text}'")
+    } else if !text.contains('"') {
+        format!("\"{text}\"")
+    } else {
+        format!("\"{}\"", text.replace('"', "'"))
+    }
+}
+
 fn created_id(text: &str) -> Option<String> {
+    // 老版本 mmcli 打印 “Successfully created new SMS: …/SMS/3”，新版本（1.24）打印 “created sms: …/SMS/3”。
     let lower = text.to_ascii_lowercase();
-    if !lower.contains("successfully created") {
+    if !lower.contains("created") || lower.contains("couldn't") || lower.contains("error:") {
         return None;
     }
     text.split("SMS/").nth(1).and_then(|rest| {
@@ -403,11 +550,32 @@ pub fn parse_detail(sid: &str, text: &str) -> Sms {
         text: String::new(),
         timestamp: String::new(),
     };
+    // 字段名的冒号都对齐在同一列。冒号不在这一列的行是上一个字段的续行（多行短信），
+    // 不能按“名称: 内容”去拆，否则正文里写一行“number: 10086”就能冒充发件人。
+    let mut colon_at: Option<usize> = None;
+    let mut in_text = false;
     for line in text.lines() {
-        let Some((_, right)) = line.split_once('|') else { continue };
-        let Some((key, value)) = right.split_once(':') else { continue };
+        let Some((left, right)) = line.split_once('|') else { continue };
+        let field = right.split_once(':').filter(|(key, _)| {
+            let column = left.chars().count() + 1 + key.chars().count();
+            match colon_at {
+                Some(expected) => column == expected,
+                None => {
+                    colon_at = Some(column);
+                    true
+                }
+            }
+        });
+        let Some((key, value)) = field else {
+            if in_text {
+                sms.text.push('\n');
+                sms.text.push_str(right.trim());
+            }
+            continue;
+        };
         let key = key.trim().to_ascii_lowercase();
         let value = value.trim();
+        in_text = key == "text";
         match key.as_str() {
             "number" => sms.tel = value.to_string(),
             "text" => sms.text = value.to_string(),
@@ -467,13 +635,25 @@ pub struct BandStatus {
 pub fn band_status() -> Result<BandStatus, String> {
     #[cfg(target_os = "linux")]
     {
-        let modem = active_modem()?;
-        let text = run(&["-m".into(), modem.to_string(), "-K".into()])?;
-        let status = parse_band_status(&text);
-        if status.supported.is_empty() {
-            return Err("error.band.empty".into());
+        if crate::radio_adapt::prefer_qmi_bands() {
+            if let Ok(status) = crate::qmi_band::status() {
+                if !status.supported.is_empty() {
+                    return Ok(status);
+                }
+            }
         }
-        return Ok(status);
+        let mm = band_status_mm();
+        if let Ok(status) = &mm {
+            if status.ready && !status.supported.is_empty() {
+                return Ok(status.clone());
+            }
+        }
+        if let Ok(status) = crate::qmi_band::status() {
+            if !status.supported.is_empty() {
+                return Ok(status);
+            }
+        }
+        return mm;
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -484,22 +664,16 @@ pub fn band_status() -> Result<BandStatus, String> {
 pub fn apply_bands(requested: &[String]) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
-        let modem = active_modem()?;
-        let text = run(&["-m".into(), modem.to_string(), "-K".into()])?;
-        let status = parse_band_status(&text);
-        if status.supported.is_empty() {
-            return Err("error.band.empty".into());
+        if crate::radio_adapt::prefer_qmi_bands() {
+            if crate::qmi_band::apply(requested).is_ok() {
+                return Ok(());
+            }
         }
-        if !status.ready {
-            return Err("error.band.state".into());
+        match apply_bands_mm(requested) {
+            Ok(()) => Ok(()),
+            Err(err) if err == "error.band.modem" || err == "error.band.state" => crate::qmi_band::apply(requested),
+            Err(err) => Err(err),
         }
-        let chosen = normalize_bands(&status.supported, requested)?;
-        let arg = format!("--set-current-bands={}", chosen.join("|"));
-        let out = run(&["-m".into(), modem.to_string(), arg])?;
-        if out.to_ascii_lowercase().contains("error:") {
-            return Err(band_failure(&out));
-        }
-        return Ok(());
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -508,7 +682,39 @@ pub fn apply_bands(requested: &[String]) -> Result<(), String> {
     }
 }
 
-fn active_modem() -> Result<u32, String> {
+#[cfg(target_os = "linux")]
+pub(crate) fn band_status_mm() -> Result<BandStatus, String> {
+    let modem = active_modem()?;
+    let text = run(&["-m".into(), modem.to_string(), "-K".into()])?;
+    let status = parse_band_status(&text);
+    if status.supported.is_empty() {
+        Err("error.band.empty".into())
+    } else {
+        Ok(status)
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn apply_bands_mm(requested: &[String]) -> Result<(), String> {
+    let modem = active_modem()?;
+    let text = run(&["-m".into(), modem.to_string(), "-K".into()])?;
+    let status = parse_band_status(&text);
+    if status.supported.is_empty() {
+        return Err("error.band.empty".into());
+    }
+    if !status.ready {
+        return Err("error.band.state".into());
+    }
+    let chosen = normalize_bands(&status.supported, requested)?;
+    let arg = format!("--set-current-bands={}", chosen.join("|"));
+    let out = run(&["-m".into(), modem.to_string(), arg])?;
+    if out.to_ascii_lowercase().contains("error:") {
+        return Err(band_failure(&out));
+    }
+    Ok(())
+}
+
+pub(crate) fn active_modem() -> Result<u32, String> {
     let text = match run(&["-L".into()]) {
         Ok(text) => text,
         Err(err) if err.to_ascii_lowercase().contains("no modem") => return Err("error.band.modem".into()),
@@ -649,14 +855,26 @@ fn qmi_radio() -> Option<(Access, Vec<Neighbor>)> {
             value: Option<(Access, Vec<Neighbor>)>,
         }
         static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
-        let mut slot = CACHE.lock().unwrap_or_else(|err| err.into_inner());
-        if let Some(cache) = slot.as_ref() {
-            if cache.at.elapsed() < Duration::from_secs(8) {
-                return cache.value.clone();
+        static GATE: Mutex<()> = Mutex::new(());
+        {
+            let slot = CACHE.lock().unwrap_or_else(|err| err.into_inner());
+            if let Some(cache) = slot.as_ref() {
+                if cache.at.elapsed() < Duration::from_secs(8) {
+                    return cache.value.clone();
+                }
+            }
+        }
+        let _refresh = GATE.lock().unwrap_or_else(|err| err.into_inner());
+        {
+            let slot = CACHE.lock().unwrap_or_else(|err| err.into_inner());
+            if let Some(cache) = slot.as_ref() {
+                if cache.at.elapsed() < Duration::from_secs(8) {
+                    return cache.value.clone();
+                }
             }
         }
         let value = read_qmi_radio();
-        *slot = Some(Cache { at: Instant::now(), value: value.clone() });
+        *CACHE.lock().unwrap_or_else(|err| err.into_inner()) = Some(Cache { at: Instant::now(), value: value.clone() });
         value
     }
     #[cfg(not(target_os = "linux"))]
@@ -668,17 +886,25 @@ fn qmi_radio() -> Option<(Access, Vec<Neighbor>)> {
 #[cfg(target_os = "linux")]
 fn read_qmi_radio() -> Option<(Access, Vec<Neighbor>)> {
     let device = qmi_device()?;
-    let output = Command::new("qmicli")
-        .args(["-d", &device, "--device-open-proxy", "--nas-get-cell-location-info", "--nas-get-signal-info", "--nas-get-rf-band-info"])
-        .output()
-        .ok()?;
-    let text = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    // qmicli 一次只肯做一件事，三个查询写在同一条命令里会直接报“too many NAS actions requested”。
+    let mut text = String::new();
+    for action in ["--nas-get-cell-location-info", "--nas-get-signal-info", "--nas-get-rf-band-info"] {
+        let mut cmd = Command::new("qmicli");
+        cmd.args(["-d", &device, "--device-open-proxy", action]);
+        let Ok(output) = output_within(cmd, std::time::Duration::from_secs(12)) else { continue };
+        text.push_str(&String::from_utf8_lossy(&output.stdout));
+        text.push('\n');
+    }
     let parsed = parse_qmi_radio(&text);
     if access_known(&parsed.0) || !parsed.1.is_empty() { Some(parsed) } else { None }
 }
 
 #[cfg(target_os = "linux")]
 fn qmi_device() -> Option<String> {
+    let preferred = "/dev/wwan0qmi0";
+    if std::path::Path::new(preferred).exists() {
+        return Some(preferred.into());
+    }
     let mut found = Vec::new();
     for entry in std::fs::read_dir("/dev").ok()?.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
@@ -769,6 +995,39 @@ pub(crate) fn parse_qmi_radio(text: &str) -> (Access, Vec<Neighbor>) {
         })
     }).collect();
     (access, neighbors)
+}
+
+pub(crate) fn access_score(access: &Access) -> usize {
+    let fields = access.items.iter().filter(|item| !item.value.is_empty() && item.value != "-").count();
+    fields + usize::from(!access.band.is_empty() && access.band != "-")
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn sample_mm_cells(modem: u32) -> (Access, Vec<Neighbor>) {
+    let mut access = Access::default();
+    let mut neighbors = Vec::new();
+    if let Ok(location) = run(&["-m".into(), modem.to_string(), "--location-get".into(), "-K".into()]) {
+        let loc = parse_kv(&location);
+        access = access_from_mmcli(&loc);
+        neighbors = neighbors_from_mmcli(&loc);
+    }
+    if let Ok(signal) = run(&["-m".into(), modem.to_string(), "--signal-get".into(), "-K".into()]) {
+        merge_signal(&mut access, &parse_kv(&signal));
+    }
+    (access, neighbors)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn sample_qmi_cells() -> Option<(Access, Vec<Neighbor>)> {
+    qmi_radio()
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn modem_plugin(modem: u32) -> Option<String> {
+    let text = run(&["-m".into(), modem.to_string(), "-K".into()]).ok()?;
+    let map = parse_kv(&text);
+    let plugin = kv_first(&map, &["modem.generic.plugin"]);
+    if plugin.is_empty() { None } else { Some(plugin) }
 }
 
 fn access_known(access: &Access) -> bool {
@@ -877,6 +1136,354 @@ fn band_label(class: &str, channel: &str, rat: &str) -> String {
     if class.is_empty() { "-".into() } else { class.to_string() }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct ModeChoice {
+    pub allowed: Vec<String>,
+    pub preferred: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ModemFacts {
+    pub present: bool,
+    pub state: String,
+    pub reason: String,
+    pub power: String,
+    pub registration: String,
+    pub unlock: String,
+    pub sim: String,
+    pub bearers: Vec<u32>,
+    pub modes: Vec<ModeChoice>,
+    pub current: Option<ModeChoice>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PinRetries {
+    pub pin: Option<u32>,
+    pub puk: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BearerInfo {
+    pub connected: bool,
+    pub ip: String,
+    pub seconds: u64,
+}
+
+pub(crate) fn facts_from_kv(text: &str) -> ModemFacts {
+    facts_from_map(&parse_kv(text))
+}
+
+fn facts_from_map(map: &std::collections::BTreeMap<String, String>) -> ModemFacts {
+    ModemFacts {
+        present: true,
+        state: lower_token(&kv_first(map, &["modem.generic.state"])),
+        reason: lower_token(&kv_first(map, &["modem.generic.state-failed-reason"])),
+        power: lower_token(&kv_first(map, &["modem.generic.power-state"])),
+        registration: lower_token(&kv_first(map, &["modem.3gpp.registration-state"])),
+        unlock: lower_token(&kv_first(map, &["modem.generic.unlock-required"])),
+        sim: kv_first(map, &["modem.generic.sim"]),
+        bearers: bearer_ids(map),
+        modes: modes_from_map(map),
+        current: map.get("modem.generic.current-modes").and_then(|value| parse_mode_spec(value)),
+    }
+}
+
+fn lower_token(value: &str) -> String {
+    value.trim().to_ascii_lowercase()
+}
+
+/// 判断顺序：没有基带、未插卡、需要 PIN、射频关闭，然后才是 home / roaming，最后用 QMI 区分拒绝和搜索。
+pub(crate) fn classify_link(facts: &ModemFacts, qmi_reg: Option<&str>) -> Link {
+    let mut link = Link::default();
+    if !facts.present {
+        link.reg = "offline".into();
+        return link;
+    }
+    link.sim = sim_present(facts);
+    link.modes = !facts.modes.is_empty();
+    link.airplane = radio_off(facts);
+    if facts.state == "failed" && facts.reason == "sim-missing" {
+        link.reg = "nosim".into();
+        link.sim = false;
+        return link;
+    }
+    if facts.state == "locked" {
+        link.reg = "pin".into();
+        link.sim = true;
+        return link;
+    }
+    if link.airplane {
+        link.reg = "airplane".into();
+        return link;
+    }
+    if facts.registration == "home" {
+        link.reg = "home".into();
+        return link;
+    }
+    if facts.registration == "roaming" {
+        link.reg = "roaming".into();
+        return link;
+    }
+    if qmi_reg.is_some_and(|item| item.eq_ignore_ascii_case("registration-denied")) {
+        link.reg = "denied".into();
+        return link;
+    }
+    link.reg = "searching".into();
+    link
+}
+
+fn radio_off(facts: &ModemFacts) -> bool {
+    matches!(facts.power.as_str(), "off" | "low") || facts.state == "disabled"
+}
+
+pub(crate) fn sim_present(facts: &ModemFacts) -> bool {
+    if !facts.present || (facts.state == "failed" && facts.reason == "sim-missing") {
+        return false;
+    }
+    if facts.state == "locked" || matches!(facts.unlock.as_str(), "sim-pin" | "sim-puk") {
+        return true;
+    }
+    sim_index(&facts.sim).is_some()
+}
+
+pub(crate) fn sim_index(path: &str) -> Option<u32> {
+    let name = path.trim().rsplit('/').next().unwrap_or("");
+    if name.is_empty() || name == "--" || !name.chars().all(|ch| ch.is_ascii_digit()) {
+        return None;
+    }
+    name.parse().ok()
+}
+
+fn needs_serving(facts: &ModemFacts) -> bool {
+    facts.present
+        && !(facts.state == "failed" && facts.reason == "sim-missing")
+        && facts.state != "locked"
+        && !radio_off(facts)
+        && !matches!(facts.registration.as_str(), "home" | "roaming")
+}
+
+fn finish_link(facts: &ModemFacts) -> Link {
+    if !facts.present {
+        let mut link = Link::default();
+        link.reg = "offline".into();
+        return link;
+    }
+    // 飞行模式是直接对基带下的命令，ModemManager 并不知道，它那边看起来仍像在搜网。
+    // 所以以面板记下的开关为准，也不用再去问基带注册到哪一步了。
+    let flight = crate::cellular::airplane_desired();
+    let qmi = if needs_serving(facts) && !flight { serving_registration() } else { None };
+    let mut link = classify_link(facts, qmi.as_deref());
+    if flight && !matches!(link.reg.as_str(), "offline" | "nosim" | "pin") {
+        link.reg = "airplane".into();
+        link.airplane = true;
+    }
+    if link.reg != "airplane" && link.reg != "nosim" {
+        if let Some(bearer) = read_connected_bearer(&facts.bearers) {
+            link.data = true;
+            link.ip = bearer.ip;
+            link.seconds = bearer.seconds;
+        }
+    }
+    link
+}
+
+fn serving_registration() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let device = qmi_device()?;
+        let mut cmd = Command::new("qmicli");
+        cmd.args(["-d", &device, "--device-open-proxy", "--nas-get-serving-system"]);
+        let output = output_within(cmd, std::time::Duration::from_secs(12)).ok()?;
+        let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        parse_serving_registration(&strip_ansi(&text))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
+pub(crate) fn parse_serving_registration(text: &str) -> Option<String> {
+    for line in text.lines() {
+        let line = line.trim();
+        if !line.to_ascii_lowercase().contains("registration state") {
+            continue;
+        }
+        let value = quoted_value(line).or_else(|| {
+            line.split_once(':').map(|(_, value)| value.trim().trim_matches('\'').trim().to_string())
+        })?;
+        let value = value.to_ascii_lowercase();
+        if value.is_empty() || value == "--" {
+            return None;
+        }
+        return Some(value);
+    }
+    None
+}
+
+fn quoted_value(line: &str) -> Option<String> {
+    let start = line.find('\'')?;
+    let rest = &line[start + 1..];
+    let end = rest.find('\'')?;
+    let value = rest[..end].trim();
+    if value.is_empty() { None } else { Some(value.to_string()) }
+}
+
+fn read_connected_bearer(ids: &[u32]) -> Option<BearerInfo> {
+    for id in ids.iter().take(4) {
+        let Ok(text) = run(&["-b".into(), id.to_string(), "-K".into()]) else { continue };
+        let info = parse_bearer(&text);
+        if info.connected {
+            return Some(info);
+        }
+    }
+    None
+}
+
+pub(crate) fn parse_bearer(text: &str) -> BearerInfo {
+    let map = parse_kv(text);
+    let connected = kv_first(&map, &["bearer.status.connected"]).eq_ignore_ascii_case("yes");
+    let ipv4 = clean_addr(&kv_first(&map, &["bearer.ipv4-config.address"]));
+    let ipv6 = clean_addr(&kv_first(&map, &["bearer.ipv6-config.address"]));
+    let ip = if ipv4.is_empty() { ipv6 } else { ipv4 };
+    let seconds = kv_first(&map, &["bearer.stats.duration"])
+        .split(|ch: char| !ch.is_ascii_digit())
+        .find(|item| !item.is_empty())
+        .and_then(|item| item.parse().ok())
+        .unwrap_or(0);
+    BearerInfo { connected, ip, seconds }
+}
+
+fn clean_addr(value: &str) -> String {
+    let value = value.trim();
+    if value.is_empty() || value == "--" || value.eq_ignore_ascii_case("n/a") { String::new() } else { value.to_string() }
+}
+
+fn bearer_ids(map: &std::collections::BTreeMap<String, String>) -> Vec<u32> {
+    let mut indexed = Vec::new();
+    for (key, value) in map {
+        let Some(rest) = key.strip_prefix("modem.generic.bearers.value[") else { continue };
+        let Some(index_text) = rest.strip_suffix(']') else { continue };
+        let Ok(index) = index_text.parse::<u32>() else { continue };
+        if !value.contains("/Bearer/") {
+            continue;
+        }
+        let Some(id) = value.rsplit('/').next().and_then(|item| item.parse::<u32>().ok()) else { continue };
+        indexed.push((index, id));
+    }
+    indexed.sort_by_key(|(index, _)| *index);
+    indexed.into_iter().map(|(_, id)| id).collect()
+}
+
+fn modes_from_map(map: &std::collections::BTreeMap<String, String>) -> Vec<ModeChoice> {
+    let needle = "modem.generic.supported-modes.value[";
+    let mut indexed = Vec::new();
+    for (key, value) in map {
+        let Some(rest) = key.strip_prefix(needle) else { continue };
+        let Some(index_text) = rest.strip_suffix(']') else { continue };
+        let Ok(index) = index_text.parse::<u32>() else { continue };
+        if let Some(mode) = parse_mode_spec(value) {
+            indexed.push((index, mode));
+        }
+    }
+    indexed.sort_by_key(|(index, _)| *index);
+    let mut found = Vec::new();
+    for (_, mode) in indexed {
+        if !found.iter().any(|item| item == &mode) {
+            found.push(mode);
+        }
+    }
+    found
+}
+
+pub(crate) fn parse_mode_spec(text: &str) -> Option<ModeChoice> {
+    let lower = text.trim().to_ascii_lowercase();
+    let (allowed_part, preferred_part) = lower.split_once(';')?;
+    let allowed_text = allowed_part.trim().strip_prefix("allowed:")?.trim();
+    let preferred_text = preferred_part.trim().strip_prefix("preferred:")?.trim();
+    let allowed: Vec<String> = allowed_text.split(',').map(|item| item.trim().to_string()).filter(|item| !item.is_empty()).collect();
+    let preferred = if preferred_text == "none" { "" } else { preferred_text };
+    normalize_mode(allowed, preferred)
+}
+
+pub(crate) fn normalize_mode(allowed: Vec<String>, preferred: &str) -> Option<ModeChoice> {
+    let mut allowed: Vec<String> = allowed
+        .into_iter()
+        .map(|item| item.trim().to_ascii_lowercase())
+        .filter(|item| matches!(item.as_str(), "2g" | "3g" | "4g"))
+        .collect();
+    allowed.sort_by_key(|item| mode_rank(item));
+    allowed.dedup();
+    if allowed.is_empty() {
+        return None;
+    }
+    if allowed.len() == 1 {
+        return Some(ModeChoice { allowed, preferred: String::new() });
+    }
+    if !allowed.iter().any(|item| item == preferred) {
+        return None;
+    }
+    Some(ModeChoice { allowed, preferred: preferred.to_string() })
+}
+
+fn mode_rank(mode: &str) -> u8 {
+    match mode {
+        "2g" => 0,
+        "3g" => 1,
+        "4g" => 2,
+        _ => 9,
+    }
+}
+
+pub(crate) fn mode_args(choice: &ModeChoice) -> Vec<String> {
+    if choice.allowed.len() <= 1 {
+        let mode = choice.allowed.first().map(String::as_str).unwrap_or("4g");
+        vec![format!("--set-allowed-modes={mode}")]
+    } else {
+        vec![format!("--set-allowed-modes={}", choice.allowed.join("|")), format!("--set-preferred-mode={}", choice.preferred)]
+    }
+}
+
+pub(crate) fn select_mode(supported: &[ModeChoice], allowed: &[String], preferred: &str) -> Result<ModeChoice, String> {
+    let preferred = if preferred.eq_ignore_ascii_case("none") { "" } else { preferred };
+    let choice = normalize_mode(allowed.to_vec(), preferred).ok_or_else(|| "error.cell.mode".to_string())?;
+    if supported.iter().any(|item| item == &choice) { Ok(choice) } else { Err("error.cell.mode".into()) }
+}
+
+pub(crate) fn parse_unlock_retries(text: &str) -> PinRetries {
+    let map = parse_kv(text);
+    let mut pin = None;
+    let mut puk = None;
+    for (key, value) in &map {
+        if !key.contains("unlock-retries") {
+            continue;
+        }
+        let Some((name, count)) = split_retry(value) else { continue };
+        match name.as_str() {
+            "sim-pin" => pin = Some(count),
+            "sim-puk" => puk = Some(count),
+            _ => {}
+        }
+    }
+    PinRetries { pin, puk }
+}
+
+fn split_retry(value: &str) -> Option<(String, u32)> {
+    let (name, rest) = value.trim().rsplit_once('(')?;
+    let count = rest.trim().trim_end_matches(')').trim().parse().ok()?;
+    let name = name.trim().to_ascii_lowercase();
+    if name.is_empty() { None } else { Some((name, count)) }
+}
+
+pub(crate) fn pin_digits(text: &str) -> bool {
+    let len = text.chars().count();
+    (4..=8).contains(&len) && text.chars().all(|ch| ch.is_ascii_digit())
+}
+
+pub(crate) fn puk_digits(text: &str) -> bool {
+    text.len() == 8 && text.chars().all(|ch| ch.is_ascii_digit())
+}
+
 fn lte_band(earfcn: u32) -> Option<u16> {
     const BANDS: &[(u32, u32, u16)] = &[
         (0, 599, 1), (600, 1199, 2), (1200, 1949, 3), (1950, 2399, 4), (2400, 2649, 5),
@@ -921,7 +1528,7 @@ mod tests {
         assert_eq!(sms.state, "received");
         assert_eq!(category("unknown"), Some("draft"));
         assert_eq!(category("sent"), Some("sent"));
-        assert_eq!(category("sending"), None);
+        assert_eq!(category("receiving"), None);
         let modem = parse_modem("  Status   |             state: \u{1b}[31mfailed\u{1b}[0m\n           |     failed reason: \u{1b}[31msim-missing\u{1b}[0m\n");
         assert_eq!(modem.state, "failed");
         assert_eq!(modem.reason, "sim-missing");
@@ -932,9 +1539,28 @@ mod tests {
         assert!(clean_number("abc").is_err());
         assert_eq!(clean_number(" 138 0013 8000 ").unwrap(), "13800138000");
         assert!(clean_text("  ").is_err());
-        assert_eq!(clean_text("a'b").unwrap(), "a b");
+        assert_eq!(clean_text("a'b\r\nc").unwrap(), "a'b\nc");
+        assert_eq!(quote_text("plain, text"), "'plain, text'");
+        assert_eq!(quote_text("don't"), "\"don't\"");
+        assert_eq!(quote_text("say \"hi\", don't"), "\"say 'hi', don't\"");
         assert_eq!(created_id("Successfully created new SMS: /org/freedesktop/ModemManager1/SMS/9").unwrap(), "9");
+        assert_eq!(created_id("  Messaging | created sms: /org/freedesktop/ModemManager1/SMS/12").unwrap(), "12");
+        assert!(created_id("error: couldn't create new SMS: 'x'").is_none());
         assert!(created_id("error").is_none());
+        assert_eq!(category("stored"), Some("draft"));
+        assert_eq!(category("sending"), Some("sent"));
+        assert_eq!(category("receiving"), None);
+        // 多行短信：续行并回正文；正文里的“number: …”不能冒充发件人。
+        let detail = "  General    |   dbus path: /org/freedesktop/ModemManager1/SMS/3\n  Content    |      number: 10086\n             |        text: line one\n             | number: 99999\n             | line three\n  Properties |       state: received\n";
+        let sms = parse_detail("3", detail);
+        assert_eq!(sms.tel, "10086");
+        assert_eq!(sms.text, "line one\nnumber: 99999\nline three");
+        assert_eq!(sms.state, "received");
+        let json = r#"{"sms":{"content":{"data":"--","number":"10086","text":"a\nb: c"},"dbus-path":"/x/SMS/3","properties":{"state":"received","timestamp":"2026-11-30T03:00:00+08:00"}}}"#;
+        let sms = parse_detail_json("3", json).unwrap();
+        assert_eq!(sms.text, "a\nb: c");
+        assert_eq!(sms.tel, "10086");
+        assert!(parse_detail_json("3", "not json").is_none());
     }
 
     #[test]
@@ -1018,5 +1644,174 @@ modem.generic.current-bands : eutran-3, eutran-8, bad band
         assert_eq!(failed.supported, vec!["eutran-1"]);
         let registered = parse_band_status("modem.generic.state : registered\nmodem.generic.supported-bands.value[1] : eutran-3\n");
         assert!(registered.ready);
+    }
+
+    #[test]
+    fn unregistered_card_uses_the_sim_operator() {
+        assert!(serving("registered"));
+        assert!(serving("connected"));
+        assert!(!serving("searching"));
+        assert!(!serving("failed"));
+        assert_eq!(format_operator("CMCC", "46007"), "CMCC (46007)");
+        assert_eq!(format_operator("", ""), "");
+    }
+
+    fn link_of(text: &str, qmi: Option<&str>) -> Link {
+        classify_link(&facts_from_kv(text), qmi)
+    }
+
+    #[test]
+    fn registration_follows_the_measured_order() {
+        let nosim = "\
+modem.generic.state : failed
+modem.generic.state-failed-reason : sim-missing
+modem.generic.power-state : on
+modem.3gpp.registration-state : idle
+modem.generic.unlock-required : --
+modem.generic.sim : --
+";
+        let link = link_of(nosim, Some("registration-denied"));
+        assert_eq!(link.reg, "nosim");
+        assert!(!link.sim);
+
+        let pin = "\
+modem.generic.state : locked
+modem.generic.state-failed-reason : --
+modem.generic.power-state : low
+modem.3gpp.registration-state : unknown
+modem.generic.unlock-required : sim-pin
+modem.generic.unlock-retries.value[1] : sim-pin (3)
+modem.generic.sim : /org/freedesktop/ModemManager1/SIM/1
+";
+        let link = link_of(pin, None);
+        assert_eq!(link.reg, "pin");
+        assert!(link.sim);
+        assert!(link.airplane);
+
+        let air = "\
+modem.generic.state : disabled
+modem.generic.power-state : low
+modem.3gpp.registration-state : home
+modem.generic.unlock-required : none
+modem.generic.sim : /org/freedesktop/ModemManager1/SIM/0
+";
+        assert_eq!(link_of(air, None).reg, "airplane");
+
+        let home = "\
+modem.generic.state : registered
+modem.generic.power-state : on
+modem.3gpp.registration-state : home
+modem.generic.unlock-required : none
+modem.generic.sim : /org/freedesktop/ModemManager1/SIM/0
+modem.generic.bearers.value[1] : /org/freedesktop/ModemManager1/Bearer/2
+";
+        let link = link_of(home, Some("registration-denied"));
+        assert_eq!(link.reg, "home");
+        assert!(link.sim);
+        assert_eq!(facts_from_kv(home).bearers, vec![2]);
+
+        let roam = "\
+modem.generic.state : connected
+modem.generic.power-state : on
+modem.3gpp.registration-state : roaming
+modem.generic.unlock-required : none
+modem.generic.sim : /org/freedesktop/ModemManager1/SIM/0
+";
+        assert_eq!(link_of(roam, None).reg, "roaming");
+
+        let searching = "\
+modem.generic.state : searching
+modem.generic.power-state : on
+modem.3gpp.registration-state : searching
+modem.generic.unlock-required : none
+modem.generic.sim : /org/freedesktop/ModemManager1/SIM/0
+";
+        assert_eq!(link_of(searching, Some("registration-denied")).reg, "denied");
+        assert_eq!(link_of(searching, Some("not-registered-searching")).reg, "searching");
+        assert_eq!(link_of(searching, Some("registered")).reg, "searching");
+        assert_eq!(link_of(searching, None).reg, "searching");
+
+        let mut missing = ModemFacts::default();
+        assert_eq!(classify_link(&missing, None).reg, "offline");
+        missing.present = false;
+        assert!(!sim_present(&missing));
+    }
+
+    #[test]
+    fn serving_system_and_bearer_use_the_measured_lines() {
+        let text = "\
+[/dev/wwan0qmi0] Successfully got serving system:
+\tRegistration state: 'registration-denied'
+\tCS: 'detached'
+\tPS: 'detached'
+\tRoaming status: 'off'
+";
+        assert_eq!(parse_serving_registration(text).as_deref(), Some("registration-denied"));
+        assert_eq!(parse_serving_registration("\tRegistration state: 'registered'\n\tRoaming status: 'on'\n").as_deref(), Some("registered"));
+        assert!(parse_serving_registration("error: couldn't get serving system").is_none());
+        let bearer = "\
+bearer.status.connected : yes
+bearer.status.interface : wwan0
+bearer.ipv4-config.address : 10.8.0.2
+bearer.ipv6-config.address : --
+bearer.stats.duration : 125
+";
+        assert_eq!(parse_bearer(bearer), BearerInfo { connected: true, ip: "10.8.0.2".into(), seconds: 125 });
+        assert!(!parse_bearer("bearer.status.connected : no\nbearer.ipv4-config.address : --\n").connected);
+    }
+
+    #[test]
+    fn supported_modes_become_mmcli_arguments() {
+        let text = "\
+modem.generic.supported-modes.value[1] : allowed: 2g; preferred: none
+modem.generic.supported-modes.value[2] : allowed: 3g; preferred: none
+modem.generic.supported-modes.value[3] : allowed: 4g; preferred: none
+modem.generic.supported-modes.value[4] : allowed: 2g, 3g; preferred: 3g
+modem.generic.supported-modes.value[5] : allowed: 2g, 4g; preferred: 4g
+modem.generic.supported-modes.value[6] : allowed: 3g, 4g; preferred: 4g
+modem.generic.supported-modes.value[7] : allowed: 2g, 3g, 4g; preferred: 4g
+modem.generic.supported-modes.value[8] : allowed: 2g, 3g, 4g; preferred: 3g
+modem.generic.supported-modes.value[9] : allowed: 2g, 3g, 4g; preferred: 2g
+modem.generic.current-modes : allowed: 4g; preferred: none
+";
+        let facts = facts_from_kv(text);
+        assert_eq!(facts.modes.len(), 9);
+        assert_eq!(facts.current, Some(ModeChoice { allowed: vec!["4g".into()], preferred: String::new() }));
+        let only = facts.modes.iter().find(|item| item.allowed == ["4g"]).unwrap();
+        assert_eq!(mode_args(only), vec!["--set-allowed-modes=4g"]);
+        let prefer = select_mode(&facts.modes, &["4g".into(), "2g".into(), "3g".into()], "4g").unwrap();
+        assert_eq!(prefer.allowed, vec!["2g", "3g", "4g"]);
+        assert_eq!(mode_args(&prefer), vec!["--set-allowed-modes=2g|3g|4g".to_string(), "--set-preferred-mode=4g".to_string()]);
+        assert_eq!(select_mode(&facts.modes, &["3g".into(), "2g".into()], "3g").unwrap().preferred, "3g");
+        assert!(select_mode(&facts.modes, &["5g".into()], "").is_err());
+        assert!(select_mode(&facts.modes, &["2g".into(), "4g".into()], "2g").is_err());
+        assert!(parse_mode_spec("allowed: 2g, 3g, 4g; preferred: none").is_none());
+        assert!(facts.modes.iter().any(|item| item.allowed == ["2g", "3g", "4g"] && item.preferred == "2g"));
+    }
+
+    #[test]
+    fn pin_and_puk_are_digits_and_retries_parse() {
+        assert!(pin_digits("1234"));
+        assert!(pin_digits("12345678"));
+        assert!(!pin_digits("123"));
+        assert!(!pin_digits("123456789"));
+        assert!(!pin_digits("12a4"));
+        assert!(!pin_digits(""));
+        assert!(puk_digits("12345678"));
+        assert!(!puk_digits("1234567"));
+        assert!(!puk_digits("123456789"));
+        assert!(!puk_digits("1234567a"));
+        let text = "\
+modem.generic.unlock-required : sim-pin
+modem.generic.unlock-retries.value[1] : sim-pin (3)
+modem.generic.unlock-retries.value[2] : sim-puk (10)
+modem.generic.unlock-retries.value[3] : sim-pin2 (4)
+";
+        assert_eq!(parse_unlock_retries(text), PinRetries { pin: Some(3), puk: Some(10) });
+        assert_eq!(parse_unlock_retries("modem.generic.unlock-retries.value[1] : sim-pin (1)\n").pin, Some(1));
+        assert_eq!(parse_unlock_retries("modem.generic.unlock-retries.value[1] : --\n"), PinRetries { pin: None, puk: None });
+        assert_eq!(sim_index("/org/freedesktop/ModemManager1/SIM/12"), Some(12));
+        assert_eq!(sim_index("--"), None);
+        assert_eq!(sim_index("/org/freedesktop/ModemManager1/SIM/--"), None);
     }
 }

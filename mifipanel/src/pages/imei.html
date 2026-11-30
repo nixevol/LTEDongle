@@ -2,10 +2,11 @@
 <html>
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <title data-i18n="imei.title">IMEI</title>
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
-    <link rel="stylesheet" href="/layuimini/css/public.css" media="all">
-    <script src="/i18n/i18n.js"></script>
+    <link rel="stylesheet" href="/layuimini/css/public.css?v=4" media="all">
+    <script src="/i18n/i18n.js?v=18"></script>
     <style>
         .imei-page { padding: 8px 4px 18px; }
         .imei-card { background: #fff; border: 1px solid #c0c6d0; border-radius: 4px; padding: 12px 14px 14px; box-shadow: 0 1px 4px rgba(15,35,70,.06); }
@@ -42,10 +43,10 @@
         .imei-muted { color: #909399; font-size: 12px; margin-right: auto; }
         .imei-list, .imei-history { margin-top: 12px; }
         .imei-card textarea { width: 100%; min-height: 120px; margin-top: 10px; border: 1px solid #dcdfe6; border-radius: 3px; padding: 8px; box-sizing: border-box; resize: vertical; }
-        .imei-table-wrap { overflow-x: auto; }
-        table.imei-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        table.imei-table th, table.imei-table td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #f0f2f5; font-size: 13px; }
-        table.imei-table th { color: #909399; font-weight: 600; background: #fafbfd; }
+        .imei-table-wrap { max-height: min(320px, 42vh); overflow: auto; }
+        table.imei-table { width: 100%; min-width: 560px; border-collapse: collapse; margin-top: 0; }
+        table.imei-table th, table.imei-table td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #f0f2f5; font-size: 13px; white-space: nowrap; }
+        table.imei-table th { position: sticky; top: 0; z-index: 1; color: #909399; font-weight: 600; background: #fafbfd; }
         table.imei-table tr.is-current td { background: #e8f6ee; color: #137333; font-weight: 650; }
         .bad { color: #c45656; }
         .ok { color: #137333; }
@@ -58,8 +59,6 @@
             .imei-card { padding: 10px; }
             .imei-now { font-size: 22px; }
             .imei-card-head { align-items: flex-start; }
-            table.imei-table { min-width: 560px; }
-            table.imei-table th, table.imei-table td { white-space: nowrap; }
         }
     </style>
 </head>
@@ -139,7 +138,7 @@
 <script>
     function toast(message, ok) {
         var api = (window.parent && window.parent.layer) || window.layer;
-        if (api && api.msg) api.msg(message, { icon: ok ? 1 : 2, time: ok ? 2000 : 3000, shade: 0, shadeClose: true });
+        if (api && api.msg) api.msg(String(message).replace(/[&<>]/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }), { icon: ok ? 1 : 2, time: ok ? 2000 : 3000, shade: 0, shadeClose: true });
     }
     function explain(data) {
         if (!data || !data.error) return "";
@@ -190,15 +189,17 @@
         }).join("");
         document.getElementById("history-table").innerHTML = tableHead([I18n.t("imei.col.date"), I18n.t("imei.col.before"), I18n.t("imei.col.after"), I18n.t("imei.col.action")]) + "<tbody>" + log + "</tbody>";
     }
-    async function load() {
-        var response = await fetch("/Home/Imei/Status", { credentials: "same-origin" });
+    async function load(fresh) {
+        var response = await fetch("/Home/Imei/Status" + (fresh === true ? "?fresh=1" : ""), { credentials: "same-origin" });
         var data = await response.json();
+        if (data.error === "error.session") { window.top.location.href = "/login"; return; }
         if (data.error) { toast(explain(data), false); return; }
         render(data);
     }
     async function post(url, body, rebootAfter) {
         var response = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         var data = await response.json();
+        if (data.error === "error.session") { window.top.location.href = "/login"; return; }
         if (data.error) toast(explain(data), false);
         else if (rebootAfter && document.getElementById("reboot").checked) toast(I18n.t("imei.rebooting"), true);
         else toast(data.ok ? I18n.t("imei.done") : I18n.t("imei.saved"), true);
@@ -224,7 +225,7 @@
         }
     }
     document.getElementById("mode").onchange = syncMode;
-    document.getElementById("btn-read").onclick = function () { runAction(this, I18n.t("imei.reading"), load); };
+    document.getElementById("btn-read").onclick = function () { runAction(this, I18n.t("imei.reading"), function () { return load(true); }); };
     document.getElementById("btn-save").onclick = function () { post("/Home/Imei/Save", { imei: document.getElementById("manual").value.trim() }, true); };
     document.getElementById("btn-random").onclick = function () { runAction(this, I18n.t("imei.changing"), function () { return post("/Home/Imei/Now", { mode: "random" }, true); }); };
     document.getElementById("btn-list-now").onclick = function () { post("/Home/Imei/Now", { mode: "list" }, true); };

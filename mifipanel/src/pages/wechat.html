@@ -7,29 +7,34 @@
 <head>
     <meta charset="utf-8">
     <title data-i18n="forward.wechat.title">WeCom forwarding</title>
-    <script src="/i18n/i18n.js"></script>
+    <script src="/i18n/i18n.js?v=18"></script>
     <meta name="renderer" content="webkit">
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
-    <link rel="stylesheet" href="/layuimini/css/public.css" media="all">
+    <link rel="stylesheet" href="/layuimini/css/public.css?v=4" media="all">
     <style>
-        .layui-form-item .layui-input-company {
-            width: auto;
-            padding-right: 10px;
-            line-height: 38px;
-        }
+        .layui-form-item .layui-input-company { width: auto; padding-right: 10px; line-height: 38px; }
+        .wifi-secret { position: relative; }
+        .wifi-secret input { height: 34px; width: 100%; border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 32px 0 8px; box-sizing: border-box; }
+        .wifi-eye { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; background: transparent; color: #909399; cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+        .wifi-eye:hover { color: #303133; }
+        .wifi-eye:disabled { cursor: default; opacity: 0.45; }
+        .wifi-eye svg { width: 16px; height: 16px; display: none; }
+        .wifi-eye .eye-on { display: block; }
+        .wifi-eye.is-open .eye-on { display: none; }
+        .wifi-eye.is-open .eye-off { display: block; }
     </style>
 </head>
 <body>
     <div class="layuimini-container">
-        <form class="layui-form" action="WechatfowardStatusChange" method="post">
+        <form class="layui-form" action="WechatfowardStatusChange" method="post" autocomplete="off">
             <div class="layuimini-main">
                 <div class="layui-form layuimini-form">
                     <div class="layui-form-item" style="display:none">
                         <label class="layui-form-label required">kg</label>
                         <div class="layui-input-block">
-                            <input type="text" name="kg" id="kg" value="{{kg}}" lay-verify="required" class="layui-input">
+                            <input type="text" name="kg" id="kg" value="{{kg}}" lay-verify="required" class="layui-input" autocomplete="off">
                         </div>
                     </div>
                     <div class="layui-form-item">
@@ -41,24 +46,28 @@
                     <div class="layui-form-item">
                         <label class="layui-form-label required" data-i18n="forward.wechat.corp">Corp ID</label>
                         <div class="layui-input-block">
-                            <input type="text" name="qyid" value="{{qyid}}" lay-verify="required" class="layui-input" data-i18n-req="forward.wechat.corpRequired" data-i18n-placeholder="forward.wechat.corpPh" placeholder="Corp ID">
+                            <input type="text" name="qyid" value="{{qyid}}" lay-verify="required" class="layui-input" autocomplete="off" data-i18n-req="forward.wechat.corpRequired" data-i18n-placeholder="forward.wechat.corpPh" placeholder="Corp ID">
                         </div>
                     </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label required" data-i18n="forward.wechat.agent">Agent ID</label>
                         <div class="layui-input-block">
-                            <input type="text" name="apid" value="{{apid}}" lay-verify="required" class="layui-input" data-i18n-req="forward.wechat.agentRequired" data-i18n-placeholder="forward.wechat.agentPh" placeholder="Agent ID">
+                            <input type="text" name="apid" value="{{apid}}" lay-verify="required" class="layui-input" autocomplete="off" data-i18n-req="forward.wechat.agentRequired" data-i18n-placeholder="forward.wechat.agentPh" placeholder="Agent ID">
                         </div>
                     </div>
                     <div class="layui-form-item">
                         <label class="layui-form-label required" data-i18n="forward.wechat.secret">Agent secret</label>
                         <div class="layui-input-block">
-                            <input type="text" name="ApplicationSecret" value="{{ApplicationSecret}}" lay-verify="required" class="layui-input" data-i18n-req="forward.wechat.secretRequired" data-i18n-placeholder="forward.wechat.secretPh" placeholder="Agent secret">
+                            <div class="wifi-secret">
+                                <input type="password" name="ApplicationSecret" value="{{ApplicationSecret}}" lay-verify="required" class="layui-input" autocomplete="new-password" data-i18n-req="forward.wechat.secretRequired" data-i18n-placeholder="forward.wechat.secretPh" placeholder="Agent secret">
+                                <button type="button" class="wifi-eye" data-i18n-title="wifi.show"><svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.7 10.7 0 0 1 12 6c6.5 0 10 6 10 6a18.4 18.4 0 0 1-4.1 4.6"/><path d="M6.1 6.1C3.6 7.8 2 12 2 12s3.5 7 10 7a10.8 10.8 0 0 0 4.2-.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>
+                            </div>
                         </div>
                     </div>
                     <div class="layui-form-item">
                         <div class="layui-input-block">
                             <input type="submit" class="layui-btn layui-btn-normal" data-i18n-value="forward.submit" value="Save" name="sub" />
+                            <button type="button" class="layui-btn layui-btn-primary" id="sendTest" data-i18n="forward.test" data-channel="wechat" data-fields="qyid,apid,ApplicationSecret">Send test</button>
                         </div>
                     </div>
                 </div>
@@ -68,14 +77,57 @@
     <script src="/layuimini/lib/layui-v2.5.5/layui.js" charset="utf-8"></script>
     <script src="/layuimini/js/lay-config.js?v=1.0.4" charset="utf-8"></script>
     <script>
-        //监听指定开关
         layui.use(['form'], function () {
             var form = layui.form
             form.on('switch(switchTest)', function (data) {
                 document.getElementById("kg").value = this.checked ? 'true' : 'false';
             });
         });
-
+    </script>
+    <script>
+        function toast(message, ok) {
+            var api = (window.parent && window.parent.layer) || window.layer;
+            if (api && api.msg) api.msg(String(message).replace(/[&<>]/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }), { icon: ok ? 1 : 2, time: ok ? 2000 : 3000, shade: 0, shadeClose: true });
+        }
+        document.addEventListener("click", function (event) {
+            var eye = event.target.closest && event.target.closest(".wifi-eye");
+            if (!eye) return;
+            event.preventDefault();
+            var input = eye.parentElement && eye.parentElement.querySelector("input");
+            if (!input) return;
+            var shown = input.type === "password";
+            input.type = shown ? "text" : "password";
+            eye.classList.toggle("is-open", shown);
+            eye.title = I18n.t(shown ? "wifi.hide" : "wifi.show");
+        });
+        document.getElementById("sendTest").addEventListener("click", function () {
+            var button = this;
+            if (button.disabled) return;
+            var payload = { channel: button.getAttribute("data-channel") };
+            (button.getAttribute("data-fields") || "").split(",").forEach(function (name) {
+                if (!name) return;
+                var el = document.querySelector("[name='" + name + "']");
+                payload[name] = el ? el.value : "";
+            });
+            var idle = I18n.t("forward.test");
+            button.disabled = true;
+            button.textContent = I18n.t("forward.testing");
+            fetch("/Home/Forward/Test", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            }).then(function (res) { return res.json(); }).then(function (data) {
+                if (data && data.error === "error.session") { window.top.location.href = "/login"; return; }
+                if (data && data.error) toast(I18n.text(data.error), false);
+                else toast(I18n.t("forward.testOk"), true);
+            }).catch(function () {
+                toast(I18n.t("error.sms.fail"), false);
+            }).then(function () {
+                button.disabled = false;
+                button.textContent = idle;
+            });
+        });
     </script>
 </body>
 </html>

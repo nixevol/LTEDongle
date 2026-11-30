@@ -30,3 +30,6 @@ dist/
 # 设备侧配置与敏感产物
 etc/imei.conf
 **/imei.conf
+
+# 打包脚本整理出来的面板文件（由 flasher\package-release.ps1 生成）
+flasher/panel/

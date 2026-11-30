@@ -1,5 +1,6 @@
 use std::io::Read;
 use std::process::Stdio;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use super::command;
@@ -18,9 +19,14 @@ pub struct AdbDevice {
     pub host: String,
     pub board_model: String,
     pub mark_chip: String,
+    pub panel_version: String,
+    pub status: String,
+    /// 这次刷新已经从设备读到硬件信息。版本另查，避免查版本失败时把整行丢掉。
+    pub probed: bool,
 }
 
 pub fn list_devices() -> Vec<AdbDevice> {
+    let _guard = adb_lock();
     let text = match adb_output(&["devices", "-l"]) {
         Ok(text) => text,
         Err(_) => return Vec::new(),
@@ -79,11 +85,15 @@ impl AdbDevice {
             host: String::new(),
             board_model: String::new(),
             mark_chip: String::new(),
+            panel_version: String::new(),
+            status: String::new(),
+            probed: false,
         }
     }
 }
 
 pub fn mark(device: &AdbDevice, _chip_serial: &str, _model_id: &str) -> Result<String, String> {
+    let _guard = adb_lock();
     let text = shell(device, &devinfo_script())?;
     let chip_serial = devinfo_chip(&text);
     if chip_serial.len() < 4
@@ -159,6 +169,7 @@ ExecStart=/usr/local/sbin/flasher-serial.sh
 [Install]
 WantedBy=multi-user.target
 EOF
+chmod 644 /etc/systemd/system/flasher-serial.service
 systemctl daemon-reload
 systemctl enable flasher-serial.service
 "#
@@ -166,6 +177,7 @@ systemctl enable flasher-serial.service
 }
 
 pub fn reboot(device: &AdbDevice) -> Result<(), String> {
+    let _guard = adb_lock();
     shell(device, "reboot")?;
     Ok(())
 }
@@ -212,6 +224,7 @@ printf 'MODEL=%s\n' "$(tr -d '\000' < /proc/device-tree/model 2>/dev/null)"
     } else {
         device.marked = "未标记".into();
     }
+    device.probed = true;
     Ok(device)
 }
 
@@ -339,6 +352,186 @@ fn format_bytes(bytes: u64) -> String {
         format!("{scaled:.0}{unit}")
     } else {
         format!("{scaled:.1}{unit}")
+    }
+}
+
+pub fn install_panel(device: &AdbDevice, report: &dyn Fn(&str)) -> Result<(), String> {
+    let bundle = panel_bundle()?;
+    let _guard = adb_lock();
+    report("正在传程序");
+    shell(device, "mkdir -p /usr/local/bin /usr/local/share/mifipanel/web /usr/local/share/mifipanel/offline /etc/systemd/system /tmp")?;
+    push(device, &bundle.bin, "/tmp/mifipanel.new")?;
+    report("正在传页面");
+    push(device, &bundle.web, "/usr/local/share/mifipanel/")?;
+    push(device, &bundle.service, "/etc/systemd/system/mifipanel.service")?;
+    if let Some(path) = &bundle.radio {
+        push(device, path, "/usr/local/share/mifipanel/radio-schemes.json")?;
+    }
+    if let Some(path) = &bundle.imei {
+        push(device, path, "/usr/local/share/mifipanel/imei-schemes.json")?;
+    }
+    if let Some(path) = &bundle.deb {
+        let name = path.file_name().and_then(|item| item.to_str()).unwrap_or("hostapd.deb");
+        push(device, path, &format!("/usr/local/share/mifipanel/offline/{name}"))?;
+    }
+    report("正在启动服务");
+    shell(
+        device,
+        "systemctl stop mifipanel.service >/dev/null 2>&1 || true; mv /tmp/mifipanel.new /usr/local/bin/mifipanel && chmod 755 /usr/local/bin/mifipanel && chmod 644 /etc/systemd/system/mifipanel.service && systemctl daemon-reload && systemctl enable mifipanel.service && systemctl restart mifipanel.service",
+    )?;
+    Ok(())
+}
+
+pub fn track_key(device: &AdbDevice) -> String {
+    if device.serial.is_empty() {
+        format!("#{}", device.transport)
+    } else {
+        device.serial.clone()
+    }
+}
+
+pub fn read_panel_version(device: &AdbDevice) -> Option<String> {
+    let _guard = adb_lock();
+    match shell_on(&device.serial, &device.transport, version_script()) {
+        Ok(text) => Some(panel_version_text(&text)),
+        Err(_) => None,
+    }
+}
+
+fn version_script() -> &'static str {
+    // 文件优先。没有再问程序。空输出当成未安装；命令失败由调用方决定要不要改界面。
+    r#"panel=$(cat /run/mifipanel/version 2>/dev/null | tr -d '\r' | head -n 1)
+if [ -z "$panel" ]; then
+  panel=$(/usr/local/bin/mifipanel --version 2>/dev/null | tr -d '\r' | head -n 1)
+fi
+printf '%s' "$panel"
+"#
+}
+
+fn panel_version_text(raw: &str) -> String {
+    let line = raw
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("");
+    if line.is_empty() {
+        return "未安装".into();
+    }
+    let lower = line.to_ascii_lowercase();
+    if lower.contains("not found") || lower.contains("no such") || lower.contains("inaccessible") {
+        return "未安装".into();
+    }
+    line.chars().filter(|ch| !ch.is_control()).take(32).collect()
+}
+
+fn adb_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|err| err.into_inner())
+}
+
+struct PanelBundle {
+    bin: std::path::PathBuf,
+    web: std::path::PathBuf,
+    service: std::path::PathBuf,
+    radio: Option<std::path::PathBuf>,
+    imei: Option<std::path::PathBuf>,
+    deb: Option<std::path::PathBuf>,
+}
+
+fn panel_bundle() -> Result<PanelBundle, String> {
+    let mut roots = Vec::new();
+    if let Ok(path) = std::env::var("MIFIPANEL_DIST") {
+        roots.push(std::path::PathBuf::from(path));
+    }
+    let app = super::app_dir();
+    roots.push(app.join("panel"));
+    roots.push(app.join("..").join("mifipanel"));
+    roots.push(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("mifipanel"));
+    for root in roots {
+        let bin = if root.join("mifipanel").is_file() {
+            root.join("mifipanel")
+        } else {
+            root.join("target").join("aarch64-unknown-linux-gnu").join("release").join("mifipanel")
+        };
+        let web = root.join("web");
+        let service = root.join("mifipanel.service");
+        if bin.is_file() && web.is_dir() && service.is_file() {
+            let offline = root.join("offline");
+            let deb = std::fs::read_dir(&offline).ok().and_then(|entries| {
+                entries.flatten().map(|entry| entry.path()).find(|path| {
+                    path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with("hostapd") && name.ends_with(".deb"))
+                })
+            });
+            return Ok(PanelBundle {
+                bin,
+                web,
+                service,
+                radio: root.join("radio-schemes.json").is_file().then(|| root.join("radio-schemes.json")),
+                imei: root.join("imei-schemes.json").is_file().then(|| root.join("imei-schemes.json")),
+                deb,
+            });
+        }
+    }
+    Err("未找到 MiFiPanel 安装文件".into())
+}
+
+fn push(device: &AdbDevice, local: &std::path::Path, remote: &str) -> Result<(), String> {
+    let mut cmd = command("adb");
+    if !device.transport.is_empty() {
+        cmd.arg("-t").arg(&device.transport);
+    } else {
+        cmd.arg("-s").arg(&device.serial);
+    }
+    let output = cmd.arg("push").arg(local).arg(remote).output().map_err(|err| format!("无法启动 adb：{err}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let err = String::from_utf8_lossy(&output.stderr);
+    let err = err.trim();
+    if err.is_empty() { Err("传输 MiFiPanel 失败".into()) } else { Err(err.chars().take(180).collect()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::panel_version_text;
+
+    #[test]
+    fn version_text_keeps_number() {
+        assert_eq!(panel_version_text("0.9\n"), "0.9");
+        assert_eq!(panel_version_text("  0.9\r\n"), "0.9");
+    }
+
+    #[test]
+    fn version_text_missing_is_uninstalled() {
+        assert_eq!(panel_version_text(""), "未安装");
+        assert_eq!(panel_version_text("\n"), "未安装");
+        assert_eq!(panel_version_text("sh: /usr/local/bin/mifipanel: not found\n"), "未安装");
+    }
+
+    /// 真机检查，平时不跑。接上设备后：
+    /// `$env:FLASHER_LIVE_SERIAL = "<adb 序列号>"; cargo test -- --ignored live_install`
+    /// 会用 flasher\panel 里的文件给这台设备重装一遍面板。
+    #[test]
+    #[ignore]
+    fn live_install_reports_progress_and_version() {
+        let serial = std::env::var("FLASHER_LIVE_SERIAL").expect("先设置 FLASHER_LIVE_SERIAL");
+        let device = super::list_devices().into_iter().find(|item| item.serial == serial).expect("没有找到这台设备");
+        assert!(device.probed, "没读到设备信息");
+        let steps = std::sync::Mutex::new(Vec::new());
+        super::install_panel(&device, &|text| steps.lock().unwrap().push(text.to_string())).expect("安装失败");
+        assert_eq!(*steps.lock().unwrap(), vec!["正在传程序", "正在传页面", "正在启动服务"]);
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        let version = super::read_panel_version(&device).expect("没读到版本");
+        println!("chip={} system={} marked={} version={version}", device.chip, device.system, device.marked);
+        assert!(version.chars().next().is_some_and(|ch| ch.is_ascii_digit()), "版本号不对：{version}");
+    }
+
+    #[test]
+    fn version_script_reads_file_before_binary() {
+        let script = super::version_script();
+        let file = script.find("/run/mifipanel/version").expect("version file");
+        let bin = script.find("/usr/local/bin/mifipanel --version").expect("binary");
+        assert!(file < bin);
     }
 }
 

@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title data-i18n="settings.title">Settings</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
+    <link rel="stylesheet" href="/layuimini/lib/font-awesome-4.7.0/css/font-awesome.min.css" media="all">
+    <link rel="stylesheet" href="/layuimini/css/public.css?v=4" media="all">
+    <script src="/i18n/i18n.js?v=18"></script>
+    <style>
+        html, body { height: 100%; background: #f2f2f2; }
+        body { margin: 0; overflow: auto; }
+        .set-page { box-sizing: border-box; min-height: 100%; padding: 4px 4px 16px; }
+        .set-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 2px; background: #f2f2f2; }
+        .set-top h3 { margin: 0; font-size: 16px; color: #303133; }
+        .set-top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .set-ver { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 14px; background: #ecfdf5; color: #047857; font-size: 13px; font-weight: 650; }
+        .set-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr); gap: 12px; align-items: start; }
+        .set-card { position: relative; background: #fff; border: 1px solid #c0c6d0; border-radius: 4px; padding: 12px 14px 14px; box-shadow: 0 1px 4px rgba(15,35,70,.06); }
+        .set-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 12px; }
+        .set-head h3 { margin: 0; font-size: 15px; color: #303133; }
+        .set-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; row-gap: 12px; align-items: center; }
+        .set-fields > label { color: #606266; white-space: nowrap; }
+        .set-line { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+        .set-line > span { color: #606266; white-space: nowrap; }
+        .set-foot { display: flex; justify-content: flex-end; margin-top: 14px; }
+        .set-foot .layui-btn { width: auto; }
+        .set-fields input[type="time"], .set-fields input[type="file"] { height: 34px; width: 100%; box-sizing: border-box; }
+        .set-fields input[type="time"] { border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; }
+        .set-langs, .set-days { display: flex; flex-wrap: wrap; gap: 6px; }
+        .set-langs button, .set-days button { min-width: 36px; height: 32px; padding: 0 10px; border: 1px solid #dcdfe6; border-radius: 3px; background: #fff; color: #303133; cursor: pointer; }
+        .set-langs button.is-on, .set-days button.is-on { background: #16a34a; border-color: #16a34a; color: #fff; }
+        .set-toggle { display: inline-flex; align-items: center; gap: 8px; color: #606266; cursor: pointer; }
+        .set-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+        .set-toggle i { width: 36px; height: 20px; border-radius: 10px; background: #dcdfe6; position: relative; }
+        .set-toggle i:before { content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; border-radius: 50%; background: #fff; transition: transform .15s; }
+        .set-toggle input:checked + i { background: #16a34a; }
+        .set-toggle input:checked + i:before { transform: translateX(16px); }
+        .set-stack { display: flex; flex-direction: column; gap: 12px; }
+        .set-lib { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding-top: 12px; border-top: 1px solid #eef0f3; }
+        .set-lib:first-child { padding-top: 0; border-top: 0; }
+        .set-lib b { display: block; color: #303133; font-weight: 650; }
+        .set-lib span { color: #047857; font-size: 13px; }
+        .set-lib input[type="file"] { max-width: 100%; }
+        .set-lib button { align-self: flex-end; width: auto; height: 32px; line-height: 30px; }
+        @media (max-width: 800px) {
+            .set-grid { grid-template-columns: 1fr; }
+            .set-top { align-items: flex-start; }
+            .set-top-actions { width: auto; margin-left: auto; }
+            .set-top-actions .layui-btn { flex: 0 0 auto; }
+        }
+        @media (min-width: 641px) {
+            .set-card.has-save .set-foot { position: absolute; top: 10px; right: 14px; margin-top: 0; }
+            .set-card.has-save .set-head { padding-right: 76px; }
+        }
+        @media (max-width: 640px) {
+            .set-lib button { width: auto; }
+        }
+    </style>
+</head>
+<body>
+<div class="set-page">
+    <div class="set-top">
+        <h3 data-i18n="settings.title">Settings</h3>
+        <div class="set-top-actions">
+            <span class="set-ver" id="ver"></span>
+            <button class="layui-btn layui-btn-primary layui-btn-sm" id="btn-reboot" type="button"><i class="fa fa-power-off"></i> <span data-i18n="settings.reboot">Reboot</span></button>
+            <button class="layui-btn layui-btn-primary layui-btn-sm" id="btn-password" type="button"><i class="fa fa-lock"></i> <span data-i18n="settings.password">Password</span></button>
+            <button class="layui-btn layui-btn-primary layui-btn-sm" id="btn-logout" type="button"><i class="fa fa-sign-out"></i> <span data-i18n="settings.logout">Sign out</span></button>
+        </div>
+    </div>
+    <div class="set-grid">
+        <section class="set-card has-save">
+            <div class="set-head"><h3 data-i18n="settings.schedule">Scheduled reboot</h3></div>
+            <div class="set-fields">
+                <div class="set-line">
+                    <span data-i18n="settings.scheduleOn">Enable</span>
+                    <label class="set-toggle"><input id="sch-on" type="checkbox"><i></i></label>
+                </div>
+                <label for="sch-time" data-i18n="settings.time">Time</label>
+                <input id="sch-time" type="time" value="04:00">
+                <label data-i18n="settings.days">Repeat</label>
+                <div class="set-days" id="sch-days">
+                    <button type="button" data-day="Mon" class="is-on" data-i18n="settings.mon">Mon</button>
+                    <button type="button" data-day="Tue" class="is-on" data-i18n="settings.tue">Tue</button>
+                    <button type="button" data-day="Wed" class="is-on" data-i18n="settings.wed">Wed</button>
+                    <button type="button" data-day="Thu" class="is-on" data-i18n="settings.thu">Thu</button>
+                    <button type="button" data-day="Fri" class="is-on" data-i18n="settings.fri">Fri</button>
+                    <button type="button" data-day="Sat" class="is-on" data-i18n="settings.sat">Sat</button>
+                    <button type="button" data-day="Sun" class="is-on" data-i18n="settings.sun">Sun</button>
+                </div>
+            </div>
+            <div class="set-foot">
+                <button class="layui-btn layui-btn-sm" id="btn-schedule" type="button" data-i18n="settings.save">Save</button>
+            </div>
+        </section>
+        <div class="set-stack">
+            <section class="set-card">
+                <div class="set-head"><h3 data-i18n="settings.language">Language</h3></div>
+                <div class="set-langs" id="langs">
+                    <button type="button" data-lang="zh-CN">简体中文</button>
+                    <button type="button" data-lang="zh-TW">繁體中文</button>
+                    <button type="button" data-lang="en">English</button>
+                    <button type="button" data-lang="kk">Қазақша</button>
+                </div>
+            </section>
+            <section class="set-card has-save" id="sys-account">
+                <div class="set-head"><h3 data-i18n="system.account">Account</h3></div>
+                <div class="set-fields">
+                    <label for="sys-user" data-i18n="system.username">Username</label>
+                    <input id="sys-user" type="text" maxlength="32" autocomplete="username" style="height:34px;width:100%;box-sizing:border-box;border:1px solid #dcdfe6;border-radius:3px;padding:0 8px;">
+                    <label for="sys-pass" data-i18n="password.old">Current password</label>
+                    <input id="sys-pass" type="password" maxlength="128" autocomplete="current-password" style="height:34px;width:100%;box-sizing:border-box;border:1px solid #dcdfe6;border-radius:3px;padding:0 8px;">
+                </div>
+                <div class="set-foot">
+                    <button class="layui-btn layui-btn-sm" id="btn-user" type="button" data-i18n="settings.save">Save</button>
+                </div>
+            </section>
+            <section class="set-card">
+                <div class="set-head"><h3 data-i18n="settings.features">Features</h3></div>
+                <div class="set-line">
+                    <span>ADB</span>
+                    <label class="set-toggle"><input id="adb-on" type="checkbox"><i></i></label>
+                </div>
+                <div class="set-line">
+                    <span data-i18n="system.wan">WAN access</span>
+                    <label class="set-toggle"><input id="wan-on" type="checkbox"><i></i></label>
+                </div>
+                <div class="set-line">
+                    <span data-i18n="system.ssh">SSH</span>
+                    <label class="set-toggle"><input id="ssh-on" type="checkbox"><i></i></label>
+                </div>
+            </section>
+            <section class="set-card">
+                <div class="set-head"><h3 data-i18n="settings.library">Scheme library</h3></div>
+                <div class="set-lib">
+                    <div><b data-i18n="settings.radio">Modem schemes</b><span id="radio-ver">V1.0</span></div>
+                    <input id="radio-file" type="file" accept=".zip,application/zip">
+                    <button class="layui-btn layui-btn-sm" id="radio-upload" type="button" data-i18n="settings.upload">Upload</button>
+                </div>
+                <div class="set-lib">
+                    <div><b data-i18n="settings.imei">IMEI schemes</b><span id="imei-ver">V1.0</span></div>
+                    <input id="imei-file" type="file" accept=".zip,application/zip">
+                    <button class="layui-btn layui-btn-sm" id="imei-upload" type="button" data-i18n="settings.upload">Upload</button>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+<script src="/layuimini/lib/layui-v2.5.5/layui.js"></script>
+<script>
+    function toast(message, ok) {
+        var api = (window.parent && window.parent.layer) || window.layer;
+        if (api && api.msg) api.msg(String(message).replace(/[&<>]/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }), { icon: ok ? 1 : 2, time: ok ? 2000 : 3000, shade: 0, shadeClose: true });
+    }
+    function explain(data) {
+        if (!data || !data.error) return "";
+        return I18n.text(data.error);
+    }
+    function verText(text) {
+        text = String(text || "1.0");
+        return text.charAt(0) === "V" || text.charAt(0) === "v" ? text : "V" + text;
+    }
+    function ask(text, next) {
+        var api = (window.parent && window.parent.layer) || window.layer;
+        if (api && api.confirm) {
+            api.confirm(text, { title: false }, function (index) { api.close(index); next(); });
+            return;
+        }
+        if (window.confirm(text)) next();
+    }
+    function markLang() {
+        var current = (window.I18n && I18n.lang) || "zh-CN";
+        document.querySelectorAll("#langs button").forEach(function (button) {
+            button.classList.toggle("is-on", button.getAttribute("data-lang") === current);
+        });
+    }
+    function paint(data) {
+        document.getElementById("ver").textContent = data.version ? verText(data.version) : "";
+        document.getElementById("radio-ver").textContent = verText(data.radio_version);
+        document.getElementById("imei-ver").textContent = verText(data.imei_version);
+        var plan = data.reboot || {};
+        document.getElementById("sch-on").checked = !!plan.enabled;
+        document.getElementById("sch-time").value = plan.time || "04:00";
+        var days = plan.days && plan.days.length ? plan.days : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+        document.querySelectorAll("#sch-days button").forEach(function (button) {
+            button.classList.toggle("is-on", days.indexOf(button.getAttribute("data-day")) >= 0);
+        });
+        document.getElementById("adb-on").checked = data.adb !== false;
+    }
+    async function load() {
+        var response = await fetch("/Home/Settings/Status", { credentials: "same-origin" });
+        var data = await response.json();
+        if (data.error === "error.session") { window.top.location.href = "/login"; return; }
+        if (data.error) { toast(explain(data), false); return; }
+        paint(data);
+    }
+    document.getElementById("sch-days").addEventListener("click", function (event) {
+        var button = event.target.closest && event.target.closest("button");
+        if (!button) return;
+        button.classList.toggle("is-on");
+    });
+    document.getElementById("btn-schedule").onclick = async function () {
+        var button = this;
+        var days = Array.prototype.map.call(document.querySelectorAll("#sch-days button.is-on"), function (item) { return item.getAttribute("data-day"); });
+        button.disabled = true;
+        var previous = button.textContent;
+        button.textContent = I18n.t("settings.saving");
+        try {
+            var response = await fetch("/Home/Settings/RebootPlan", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ enabled: document.getElementById("sch-on").checked, time: document.getElementById("sch-time").value, days: days })
+            });
+            var data = await response.json();
+            if (data.error === "error.session") { window.top.location.href = "/login"; return; }
+            if (data.error) toast(explain(data), false);
+            else { toast(I18n.t("settings.saved"), true); if (data.reboot) paint({ version: document.getElementById("ver").textContent, radio_version: document.getElementById("radio-ver").textContent, imei_version: document.getElementById("imei-ver").textContent, reboot: data.reboot, adb: document.getElementById("adb-on").checked }); }
+        } catch (err) {
+            toast(I18n.t("error.time"), false);
+        } finally {
+            button.disabled = false;
+            button.textContent = previous;
+        }
+    };
+    document.getElementById("adb-on").onchange = async function () {
+        var input = this;
+        var response = await fetch("/Home/Settings/Adb", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled: input.checked })
+        });
+        var data = await response.json();
+        if (data.error === "error.session") { window.top.location.href = "/login"; return; }
+        if (data.error) { input.checked = !input.checked; toast(explain(data), false); return; }
+        toast(I18n.t("settings.saved"), true);
+    };
+    function upload(button, input, url, label) {
+        button.onclick = async function () {
+            var file = input.files && input.files[0];
+            if (!file) { toast(I18n.t("error.zip"), false); return; }
+            button.disabled = true;
+            var previous = button.textContent;
+            button.textContent = I18n.t("settings.uploading");
+            try {
+                var response = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/zip" }, body: file });
+                var data = await response.json();
+                if (data.error === "error.session") { window.top.location.href = "/login"; return; }
+                if (data.error) toast(explain(data), false);
+                else { label.textContent = verText(data.version); input.value = ""; toast(I18n.t("settings.updated"), true); }
+            } catch (err) {
+                toast(I18n.t("error.zip"), false);
+            } finally {
+                button.disabled = false;
+                button.textContent = previous;
+            }
+        };
+    }
+    upload(document.getElementById("radio-upload"), document.getElementById("radio-file"), "/Home/Settings/Radio", document.getElementById("radio-ver"));
+    upload(document.getElementById("imei-upload"), document.getElementById("imei-file"), "/Home/Settings/Imei", document.getElementById("imei-ver"));
+    document.getElementById("btn-reboot").onclick = function () {
+        ask(I18n.t("home.rebootAsk"), function () {
+            fetch("/Home/Reboot", { method: "POST", credentials: "same-origin" })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    if (data && data.error === "error.session") { window.top.location.href = "/login"; return; }
+                    if (data && data.error) { toast(explain(data), false); return; }
+                    toast(I18n.t("home.rebooting"), true);
+                })
+                .catch(function () {});
+        });
+    };
+    document.getElementById("btn-password").onclick = function () { location.href = "/Home/EditPwd"; };
+    document.getElementById("btn-logout").onclick = function () { window.top.location.href = "/Home/LoginOut"; };
+    document.getElementById("langs").addEventListener("click", function (event) {
+        var button = event.target.closest && event.target.closest("button");
+        if (!button) return;
+        try { localStorage.setItem("mifipanel.lang", button.getAttribute("data-lang")); } catch (err) {}
+        window.top.location.reload();
+    });
+    var accessReady = false;
+    function postJson(url, body) {
+        return fetch(url, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+        }).then(function (response) { return response.json(); });
+    }
+    async function loadAccess() {
+        var wan = document.getElementById("wan-on");
+        var ssh = document.getElementById("ssh-on");
+        var user = document.getElementById("sys-user");
+        if (!wan && !user) return;
+        var response = await fetch("/api/system/access", { credentials: "same-origin" });
+        var data = await response.json();
+        if (data.error === "error.session") { window.top.location.href = "/login"; return; }
+        if (data.error) { toast(explain(data), false); return; }
+        if (wan) wan.checked = !!data.wan;
+        if (ssh) ssh.checked = !!data.ssh;
+        if (user) user.value = data.username || "";
+        accessReady = true;
+    }
+    async function saveAccess(event) {
+        var wan = document.getElementById("wan-on");
+        var ssh = document.getElementById("ssh-on");
+        if (!wan || !ssh) return;
+        if (!accessReady) {
+            if (event && event.target) event.target.checked = !event.target.checked;
+            return;
+        }
+        wan.disabled = true;
+        ssh.disabled = true;
+        try {
+            var response = await postJson("/api/system/access", { wan: wan.checked, ssh: ssh.checked });
+            if (response.error === "error.session") { window.top.location.href = "/login"; return; }
+            if (response.error) {
+                if (event && event.target) event.target.checked = !event.target.checked;
+                toast(explain(response), false);
+                return;
+            }
+            toast(I18n.t("settings.saved"), true);
+        } catch (err) {
+            if (event && event.target) event.target.checked = !event.target.checked;
+            toast(I18n.t("error.system.access"), false);
+        } finally {
+            wan.disabled = false;
+            ssh.disabled = false;
+        }
+    }
+    var wanInput = document.getElementById("wan-on");
+    var sshInput = document.getElementById("ssh-on");
+    if (wanInput) wanInput.onchange = saveAccess;
+    if (sshInput) sshInput.onchange = saveAccess;
+    var userButton = document.getElementById("btn-user");
+    if (userButton) userButton.onclick = async function () {
+        var button = this;
+        button.disabled = true;
+        var previous = button.textContent;
+        button.textContent = I18n.t("settings.saving");
+        try {
+            var data = await postJson("/api/system/username", {
+                username: document.getElementById("sys-user").value,
+                password: document.getElementById("sys-pass").value
+            });
+            if (data.error === "error.session") { window.top.location.href = "/login"; return; }
+            if (data.error) toast(explain(data), false);
+            else {
+                document.getElementById("sys-pass").value = "";
+                toast(I18n.t("settings.saved"), true);
+            }
+        } catch (err) {
+            toast(I18n.t("error.system.save"), false);
+        } finally {
+            button.disabled = false;
+            button.textContent = previous;
+        }
+    };
+    markLang();
+    load();
+    loadAccess();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 [package]
 name = "mifipanel"
-version = "0.1.0"
+version = "0.9.0"
 edition = "2021"
 description = "随身 WiFi、CPE 和手机上的短信与设备管理面板"
 
@@ -18,3 +18,4 @@ hmac = "0.12"
 base64 = "0.22"
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 libc = "0.2"
+flate2 = "1.0"
