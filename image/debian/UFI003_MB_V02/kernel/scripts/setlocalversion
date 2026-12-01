@@ -75,7 +75,7 @@ scm_version()
 	fi
 
 	if ! head=$(git rev-parse --verify HEAD 2>/dev/null); then
-		# Vendored snapshot has no upstream git history; keep the original release name.
+		# 这份内核收进 LTEDongle 时没有上游的 Git 历史。版本号仍固定为原来的那一次提交。
 		printf '%s%.12s' -g "93a71ee9468dd8d47a9e082e5d818608f08712e3"
 		return
 	fi
