@@ -13,6 +13,6 @@
 
 `build-image.sh` 重做整套镜像。`update-panel.sh` 只换面板。终端程序都从 `panel/offline/ttyd` 取。
 
-`dist` 是编译产物，不入库。做好的 `boot.img`、`rootfs.img` 放到 `flasher/devices/<型号>/images`。
+`dist` 是编译产物。做好的 `boot.img`、`rootfs.img` 放到 `flasher/devices/<型号>/images`。
 
 Windows 检不出内核里的个别路径。编译时把仓库 `.git` 挂进容器，由 `build-kernel.sh` 导出源码。

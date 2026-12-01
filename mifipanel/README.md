@@ -2,7 +2,7 @@
 
 板子上的管理面板，1.3。页面编进二进制，语言文件在 `/usr/local/share/mifipanel/web`，数据在 `/var/lib/mifipanel`。
 
-Windows 上交叉编译，链接器在 `target\zig`（不入库）：
+Windows 上交叉编译，链接器在 `target\zig`：
 
 ```powershell
 $zig = "E:\code\LTEDongle\mifipanel\target\zig\zig-x86_64-windows-0.14.1"

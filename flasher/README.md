@@ -15,4 +15,4 @@ cargo build --release
 .\package-release.ps1 -Release ..\dist\UFI003_MB_V02_Flasher
 ```
 
-面板要先交叉编译。`runtime` 是本机的 EDL 和 Python，不入库。程序开着时换不了 exe，关掉再开。
+面板要先交叉编译。`runtime` 是本机的 EDL 和 Python。程序开着时换不了 exe，关掉再开。
