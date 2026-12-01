@@ -574,16 +574,11 @@ fn panel_bundle() -> Result<PanelBundle, String> {
         let service = root.join("mifipanel.service");
         if bin.is_file() && web.is_dir() && service.is_file() {
             let offline_dir = root.join("offline");
-            let mut offline = std::fs::read_dir(&offline_dir).ok().map(|entries| {
+            let offline = std::fs::read_dir(&offline_dir).ok().map(|entries| {
                 let mut files: Vec<_> = entries.flatten().map(|entry| entry.path()).filter(|path| path.is_file()).collect();
                 files.sort();
                 files
             }).unwrap_or_default();
-            // 终端程序有时和离线包分开放。两种位置都带走，避免只更新面板时丢掉它。
-            let beside = root.join("ttyd");
-            if beside.is_file() && !offline.iter().any(|path| path.file_name() == beside.file_name()) {
-                offline.push(beside);
-            }
             return Ok(PanelBundle {
                 bin,
                 web,

@@ -19,7 +19,7 @@ for need in "$IMG" "$PANEL/mifipanel" "$PANEL/mifipanel.service"; do
   [ -f "$need" ] || { echo "缺少 $need" >&2; exit 1; }
 done
 [ -d "$PANEL/web" ] || { echo "缺少 $PANEL/web" >&2; exit 1; }
-[ -f "$PANEL/ttyd" ] || { echo "缺少 $PANEL/ttyd" >&2; exit 1; }
+[ -f "$PANEL/offline/ttyd" ] || { echo "缺少 $PANEL/offline/ttyd" >&2; exit 1; }
 
 size_before=$(stat -c %s "$IMG")
 cmds=/tmp/update-panel.cmds
@@ -38,7 +38,7 @@ for dir in /usr/local/bin /usr/local/share /usr/local/share/mifipanel "$WEB_DEST
   echo "mkdir $dir" >> "$cmds"
 done
 put "$PANEL/mifipanel" /usr/local/bin/mifipanel 0100755
-put "$PANEL/ttyd" /usr/local/bin/ttyd 0100755
+put "$PANEL/offline/ttyd" /usr/local/bin/ttyd 0100755
 if [ -d "$PANEL/offline" ]; then
   echo "mkdir /usr/local/share/mifipanel/offline" >> "$cmds"
   find "$PANEL/offline" -maxdepth 1 -type f | sort > /tmp/offline.list
@@ -86,7 +86,7 @@ check() {
   cmp -s "$1" /tmp/out/one || { echo "写入后内容不一致：$2" >&2; exit 1; }
 }
 check "$PANEL/mifipanel" /usr/local/bin/mifipanel
-check "$PANEL/ttyd" /usr/local/bin/ttyd
+check "$PANEL/offline/ttyd" /usr/local/bin/ttyd
 debugfs -R "stat /usr/local/bin/ttyd" "$IMG" 2>/dev/null | grep -q "Mode:  0755" \
   || { echo "终端程序权限不是 755" >&2; exit 1; }
 if [ -f /tmp/offline.list ]; then
@@ -114,4 +114,4 @@ size_after=$(stat -c %s "$IMG")
 echo "已更新：程序、终端、服务文件、页面 $count 个；镜像大小 $size_after 字节，文件系统干净"
 dumpe2fs -h "$IMG" 2>/dev/null | awk '/Free blocks/'
 sha256sum "$PANEL/mifipanel" | awk '{print "程序 " $1}'
-sha256sum "$PANEL/ttyd" | awk '{print "终端 " $1}'
+sha256sum "$PANEL/offline/ttyd" | awk '{print "终端 " $1}'

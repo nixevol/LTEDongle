@@ -225,13 +225,13 @@ if [ -x /panel/mifipanel ] && [ -f /panel/mifipanel.service ] && [ -d /panel/web
   log "install panel"
   install -d -m 755 /mnt/r/usr/local/bin /mnt/r/usr/local/share/mifipanel /mnt/r/var/lib/mifipanel
   install -m 755 /panel/mifipanel /mnt/r/usr/local/bin/mifipanel
-  if [ ! -f /panel/ttyd ]; then
-    echo "缺少 /panel/ttyd，网页终端没有程序可用。" >&2
+  if [ ! -f /panel/offline/ttyd ]; then
+    echo "缺少 /panel/offline/ttyd，网页终端没有程序可用。" >&2
     exit 1
   fi
-  install -m 755 /panel/ttyd /mnt/r/usr/local/bin/ttyd
+  install -m 755 /panel/offline/ttyd /mnt/r/usr/local/bin/ttyd
   install -d -m 755 /mnt/r/usr/local/share/mifipanel/offline
-  install -m 755 /panel/ttyd /mnt/r/usr/local/share/mifipanel/offline/ttyd
+  install -m 755 /panel/offline/ttyd /mnt/r/usr/local/share/mifipanel/offline/ttyd
   rm -rf /mnt/r/usr/local/share/mifipanel/web
   cp -a /panel/web /mnt/r/usr/local/share/mifipanel/web
   install -m 644 /panel/mifipanel.service /mnt/r/etc/systemd/system/mifipanel.service

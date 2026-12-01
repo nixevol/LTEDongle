@@ -83,7 +83,6 @@ foreach ($deb in $debs) {
     Copy-Item -LiteralPath $deb.FullName -Destination (Join-Path $offlineDir $deb.Name) -Force
 }
 Copy-Item -LiteralPath $ttyd -Destination (Join-Path $offlineDir 'ttyd') -Force
-Copy-Item -LiteralPath $ttyd -Destination (Join-Path $panel 'ttyd') -Force
 $license = Join-Path $offline 'LICENSE-ttyd'
 if (Test-Path -LiteralPath $license -PathType Leaf) {
     Copy-Item -LiteralPath $license -Destination (Join-Path $offlineDir 'LICENSE-ttyd') -Force
