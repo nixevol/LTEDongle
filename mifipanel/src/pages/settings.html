@@ -490,7 +490,7 @@
         var input = document.getElementById("import-file");
         var file = input.files && input.files[0];
         if (!file) { toast(I18n.t("error.system.file"), false); return; }
-        if (file.size > 2 * 1024 * 1024) { toast(I18n.t("error.system.size"), false); return; }
+        if (file.size > 10 * 1024 * 1024) { toast(I18n.t("error.system.size"), false); return; }
         var button = this;
         ask(I18n.t("system.importAsk"), function () {
             busy(button, I18n.t("system.importing"), async function () {
@@ -526,7 +526,7 @@
         var input = document.getElementById("upgrade-file");
         var file = input.files && input.files[0];
         if (!file) { toast(I18n.t("error.system.file"), false); return; }
-        if (file.size > 32 * 1024 * 1024) { toast(I18n.t("error.system.size"), false); return; }
+        if (file.size > 128 * 1024 * 1024) { toast(I18n.t("error.system.size"), false); return; }
         var button = this;
         ask(I18n.t("system.upgradeAsk"), function () {
             busy(button, I18n.t("system.upgrading"), async function () {

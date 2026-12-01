@@ -22,7 +22,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/api/system/access", get(access_status).post(access_save))
         .route("/api/system/username", post(username_save))
         .route("/api/system/backup", get(backup_export))
-        .route("/api/system/restore", post(backup_import))
+        .route("/api/system/restore", post(backup_import).layer(DefaultBodyLimit::max(system::MAX_BACKUP)))
         .route("/api/system/factory", post(factory_reset))
         .route("/api/system/time", get(time_status).post(time_set))
         .route("/api/system/timezone", post(timezone_set))
