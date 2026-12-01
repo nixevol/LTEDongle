@@ -4,9 +4,6 @@ Temp/
 temp/
 *.tmp
 
-# 交叉编译产物
-tools/imei/imeitool
-
 # modemst / EFS 备份（含 IMEI 与 RF 校准，禁止提交）
 backup/
 **/modemst*.bin
