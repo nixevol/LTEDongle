@@ -1,5 +1,5 @@
 #!/bin/bash
-# 编译配方目录里的 kernel/。源码是仓库里的这一版，容器里不再克隆、检出或改配置。
+# 编译配方目录里的 kernel/。开关写在 ufi003_defconfig 里，这里只编译。
 #
 #   docker run --rm \
 #     -v "${PWD}/image/debian/UFI003_MB_V02:/recipe" \
@@ -40,10 +40,6 @@ cd /tmp/kbuild/linux
 
 log "configure"
 make ufi003_defconfig
-if ! grep -q '^CONFIG_RPMSG_CTRL=y' .config; then
-  echo "ufi003_defconfig 没有打开 CONFIG_RPMSG_CTRL。请直接改内核配置，不要在编译时临时打开。" >&2
-  exit 1
-fi
 
 log "build"
 export DPKG_FLAGS="-j${jobs}"
