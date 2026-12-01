@@ -5,3 +5,5 @@
 image/**/*.conf text eol=lf
 mifipanel/offline/ttyd binary
 flasher/devices/*/images/** binary
+# 内核源码保持 LF，避免 Windows 检出后 Docker 编译失败。
+image/debian/UFI003_MB_V02/kernel/** -text

@@ -25,7 +25,7 @@ flasher/target/
 mifipanel/target/
 mifipanel/data/
 
-# UFI003 内核源码与编译产物
+# 旧的本地内核检出目录，以及内核编译产物。kernel/ 里的源码要入库。
 image/debian/UFI003_MB_V02/ufi003-kernel/
 image/debian/UFI003_MB_V02/dist/
 dist/

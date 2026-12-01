@@ -1,13 +1,25 @@
 #!/bin/bash
+# 编译配方目录里的 kernel/。源码是仓库里的这一版，容器里不再克隆、检出或改配置。
+#
+#   docker run --rm \
+#     -v "${PWD}/image/debian/UFI003_MB_V02:/recipe" \
+#     -v "${PWD}/image/debian/UFI003_MB_V02/dist:/out" \
+#     debian:trixie bash /recipe/build-kernel.sh
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 export ARCH=arm64
 export CROSS_COMPILE=aarch64-linux-gnu-
-export GIT_CONFIG_COUNT=1
-export GIT_CONFIG_KEY_0=safe.directory
-export GIT_CONFIG_VALUE_0=/src
 
 log() { echo "=== $(date -Is) $* ==="; }
+
+SRC=/recipe/kernel
+if [ ! -f /recipe/build-kernel.sh ]; then
+  SRC=/src
+fi
+if [ ! -f "$SRC/Makefile" ] || [ ! -f "$SRC/arch/arm64/configs/ufi003_defconfig" ]; then
+  echo "缺少内核源码：$SRC" >&2
+  exit 1
+fi
 
 if ! command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 || ! command -v dpkg-buildpackage >/dev/null 2>&1; then
   log "install toolchain"
@@ -19,18 +31,19 @@ fi
 jobs="$(nproc)"
 log "cpus ${jobs}"
 
+# 复制到容器里的 ext4 再编译。Windows 挂载盘上直接编译既慢，也会把产物写回源码目录。
 rm -rf /tmp/kbuild
-mkdir -p /tmp/kbuild
-log "clone onto ext4"
-git clone --no-checkout /src /tmp/kbuild/linux
+mkdir -p /tmp/kbuild/linux
+log "copy source"
+cp -a "$SRC"/. /tmp/kbuild/linux/
 cd /tmp/kbuild/linux
-git checkout --force 93a71ee9468dd8d47a9e082e5d818608f08712e3
 
 log "configure"
 make ufi003_defconfig
-./scripts/config --enable CONFIG_RPMSG_CTRL
-make olddefconfig
-grep -E '^CONFIG_RPMSG(_CHAR|_CTRL)?=' .config
+if ! grep -q '^CONFIG_RPMSG_CTRL=y' .config; then
+  echo "ufi003_defconfig 没有打开 CONFIG_RPMSG_CTRL。请直接改内核配置，不要在编译时临时打开。" >&2
+  exit 1
+fi
 
 log "build"
 export DPKG_FLAGS="-j${jobs}"
