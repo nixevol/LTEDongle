@@ -1,6 +1,6 @@
 # Flasher
 
-Windows 刷机程序。设备进 9008 后，按 `devices` 里的型号资料写入分区。系统起来之后，可以用 ADB 安装面板。
+Windows 刷机程序。按 `devices` 里的型号写入设备，不同芯片、不同板子各用自己的目录。系统起来之后，可以用 ADB 安装面板。
 
 ```powershell
 cargo build --release
