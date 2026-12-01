@@ -18,7 +18,7 @@ Flasher 是 Windows 刷机工具，提供设备识别、分区备份、镜像写
 
 该命令不编译 Rust 程序，也不要求已有 `flasher.exe`。它会检查面板产物、网页、服务文件、离线依赖和 `ttyd`，生成 `flasher\panel` 及 `flasher\dist\panel.zip`。
 
-完成镜像制作并把 `boot.img`、`rootfs.img` 复制到 `devices\UFI003_MB_V02\images\` 后，再编译刷机程序并进行最终打包：
+将准备好的镜像放入 `devices/<型号>/images/`，文件名以该型号的 `device.conf` 为准。以下以 `UFI003_MB_V02` 的发布目录为例，在 `flasher` 目录编译并打包：
 
 ```powershell
 cargo build --release
@@ -33,8 +33,6 @@ cargo build --release
 - `drivers/`（Windows USB 驱动）
 - `panel/`（面板程序、页面、服务文件和离线文件）
 
-## 刷写内容
+## 刷写与备份
 
-`UFI003_MB_V02` 配置描述 MSM8916、Qualcomm 9008 USB 标识、eMMC 分区和 loader。刷写前可备份基带相关分区或整盘；刷写时会按实际存储介质调整 GPT 备份位置，写入 `cdt`、引导组件、`boot.img` 和 `rootfs.img`。请确认目标设备和镜像型号一致，并保留重要备份。
-
-设备启动后，工具通过 `adb` 传输面板程序、网页、服务文件和离线依赖；`fastboot` 用于检测 bootloader 设备和执行支持的重启/进入 9008 操作。
+Flasher 按所选型号的配置识别设备、备份分区并写入镜像。刷写方式、备份范围和分区布局因型号而异，见[设备资料](devices/README.md)。刷写前请核对板号与镜像，并保留原机备份。
