@@ -1,13 +1,23 @@
-# devices
+# 设备资料
 
-刷机用的型号资料。一个子目录是一个型号，里面是 `device.conf` 和 `images/`。
+`flasher/devices` 按型号存放刷机资料。`device.conf` 定义芯片、USB 标识、存储布局和刷写参数；`images/` 存放该型号需要的镜像。
 
-`device.conf` 写芯片、9008 的 USB 标识和分区。`images/` 放分区表、引导、`boot.img` 和 `rootfs.img`。刷机时按目标硬盘改写分区表，`rootfs` 延伸到盘尾。
+## 当前支持的型号
 
-## 目前有的型号
+| 型号 | 芯片 | 存储 | 刷写方式 | USB VID:PID |
+| --- | --- | --- | --- | --- |
+| `UFI003_MB_V02` | Qualcomm MSM8916 | eMMC | 9008/EDL | `05C6:9008` |
 
-| 型号 | 芯片 |
-|---|---|
-| UFI003_MB_V02 | MSM8916 |
+`UFI003_MB_V02` 的刷写文件包括 GPT、`cdt.bin`、`sbl1.mbn`、`rpm.mbn`、`tz.mbn`、`hyp.mbn`、`aboot.mbn`、`boot.img` 和 `rootfs.img`。
 
-不同芯片、不同板子各建一个目录，放上 `device.conf` 和镜像。
+刷写时工具会根据目标设备的实际盘容量处理 GPT 备份表位置，并让 `rootfs` 分区按该容量扩展；设备启动后文件系统也会扩展到分区大小。`device.conf` 中的 GPT 备份扇区号只是模板盘位置，不代表所有设备的盘尾位置。请只使用与目标板型匹配的资料和镜像。
+
+## 添加型号
+
+为新的板型或芯片建立独立目录，并提供：
+
+- 描述 USB 标识、芯片、存储介质、loader、分区和刷写项的 `device.conf`。
+- 与该配置匹配的 `images/`，至少包括配置中引用的 GPT、引导文件、`boot.img` 和 `rootfs.img`。
+- 对应的 Windows 驱动资料和可验证的启动特征（如果需要开机后的 ADB 自动关联）。
+
+镜像由 [image 配方](../../image/README.md) 生成；面板由 [MiFiPanel](../../mifipanel/README.md) 构建并在 [Flasher](../README.md) 中打包。添加型号时不要复用另一块板的镜像或分区布局。
