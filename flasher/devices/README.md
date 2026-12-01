@@ -1,9 +1,13 @@
 # devices
 
-一个子目录一个型号。程序读 `device.conf`，镜像在 `images/`。
+刷机用的型号资料。每个子目录是一个型号，里面是 `device.conf` 和 `images/`。
 
-现在是 `UFI003_MB_V02`（MSM8916）。
+`device.conf` 描述芯片、下载模式的 USB 标识和分区布局。`images/` 是分区表、引导、`boot.img` 和 `rootfs.img`。刷机时按目标硬盘改写分区表，`rootfs` 延伸到盘尾。
 
-`device.conf` 里 `flash=` 是写入文件和起始扇区，`backup=` 是校准分区。`gpt_backup.bin` 的扇区只对模板盘有效，刷机时按真实硬盘改分区表，`rootfs` 扩到盘尾。
+## 已有型号
 
-`images` 里是分区表、引导、`boot.img`、`rootfs.img`。`*.before-*` 是改镜像前的旧文件。`selected.txt` 是上次选的型号。校准备份在 flasher 的 `backup/`，按芯片号分目录。
+| 型号 | 芯片 |
+|---|---|
+| UFI003_MB_V02 | MSM8916 |
+
+增加新型号时新增一个目录，放上 `device.conf` 和对应镜像。

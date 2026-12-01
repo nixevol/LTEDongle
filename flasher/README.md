@@ -1,18 +1,12 @@
 # Flasher
 
-Windows 刷机程序。整机写入走 9008，按真实硬盘改分区表，`rootfs` 扩到盘尾。
+Windows 刷机工具。设备进入 9008 后按型号资料写入分区，系统起来后可以通过 ADB 安装面板。
 
-9008 列表：右键备份、刷机。还在 9008 时可以重启进系统，否则该项禁用。
-
-ADB 列表：校准标记、安装面板、重启、进 9008。进 9008 先 `adb reboot bootloader`，再试 `fastboot oem edl`，不认就试 `fastboot oem reboot-edl`，都不行就重启回系统并提示失败。
-
-bootloader 设备也在这个列表里，状态是 `bootloader模式`。右键只有重启到系统、重启到 9008。
-
-设备重新出现后不保留上次的状态。
+型号资料在 [devices](devices/README.md)。
 
 ```powershell
 cargo build --release
 .\package-release.ps1 -Release ..\dist\UFI003_MB_V02_Flasher
 ```
 
-面板要先交叉编译。`runtime` 是本机的 EDL 和 Python。程序开着时换不了 exe，关掉再开。
+面板需要先在 `mifipanel` 交叉编译。打包结果是 `dist\UFI003_MB_V02_Flasher`。
