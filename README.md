@@ -1,10 +1,10 @@
 # LTEDongle
 
-MSM8916 随身 WiFi 的系统和配套工具。设备刷入后运行 Debian。
+MSM8916 随身 WiFi 的 Debian 系统、管理面板和 Windows 刷机工具。
 
-MiFiPanel 是设备上的管理后台，用来管理热点、流量、短信和系统。
+MiFiPanel 跑在设备上，用来管理热点、流量、短信和系统。
 
-Flasher 是 Windows 刷机工具，把引导和系统写入设备，也可以在开机后安装或更新面板。
+Flasher 跑在 Windows 上，把引导和系统写入设备，也可以在开机后安装面板。
 
 ## 支持的设备
 
@@ -12,4 +12,12 @@ Flasher 是 Windows 刷机工具，把引导和系统写入设备，也可以在
 |---|---|
 | UFI003_MB_V02 | MSM8916 |
 
-新设备在 `flasher/devices` 增加一套型号资料。
+新型号在 `flasher/devices` 里加一套资料。
+
+## 目录
+
+| 目录 | 内容 |
+|---|---|
+| `flasher` | 刷机程序 |
+| `mifipanel` | 管理面板 |
+| `image` | 内核和做镜像的脚本 |
