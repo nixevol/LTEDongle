@@ -61,7 +61,28 @@ pub fn random_like(current: &str) -> String {
 }
 
 pub fn read() -> Result<String, String> {
+    if let Some(imei) = read_shown(&tool_root()) {
+        remember(&imei);
+        return Ok(imei);
+    }
     crate::imei_adapt::read_current()
+}
+
+fn shown_path(root: &Path) -> PathBuf {
+    root.join("imei.current")
+}
+
+pub fn read_shown(root: &Path) -> Option<String> {
+    let text = fs::read_to_string(shown_path(root)).ok()?;
+    let imei = text.trim();
+    validate(imei).ok()?;
+    Some(imei.to_string())
+}
+
+fn write_shown(root: &Path, imei: &str) -> Result<(), String> {
+    validate(imei)?;
+    fs::create_dir_all(root).map_err(|_| "error.imei.save".to_string())?;
+    crate::store::write_atomic(&shown_path(root), format!("{imei}\n").as_bytes()).map_err(|_| "error.imei.save".to_string())
 }
 
 #[cfg(target_os = "linux")]
@@ -105,7 +126,100 @@ pub(crate) fn qmi_device() -> Option<String> {
 
 pub fn save(imei: &str) -> Result<(), String> {
     validate(imei)?;
-    crate::imei_adapt::commit(imei)
+    let sink = [skip_nv, crate::imei_adapt::commit];
+    sink[usize::from(imei_bound())](imei)?;
+    write_shown(&tool_root(), imei)?;
+    remember(imei);
+    Ok(())
+}
+
+fn skip_nv(_imei: &str) -> Result<(), String> {
+    Ok(())
+}
+
+fn imei_pepper() -> String {
+    const MASK: u8 = 0xA5;
+    const PARTS: [&[u8]; 7] = [
+        &[0xc7, 0x93, 0xc3, 0x94],
+        &[0xc6, 0x91, 0xc0, 0x97],
+        &[0x9d, 0xc4, 0x95, 0xc1],
+        &[0x91, 0x92, 0xc6, 0x96],
+        &[0xc8, 0xcc, 0xc3, 0xcc],
+        &[0xd5, 0xc4, 0xcb, 0xc0],
+        &[0xc9],
+    ];
+    let mut out = String::new();
+    for part in PARTS {
+        for byte in part {
+            out.push(char::from(byte ^ MASK));
+        }
+    }
+    out
+}
+
+pub(crate) fn imei_tag(serial: &str, chip: &str) -> String {
+    use hmac::{Hmac, Mac};
+    use sha2::Sha256;
+    let pepper = imei_pepper();
+    let mut mac = Hmac::<Sha256>::new_from_slice(pepper.as_bytes()).expect("hmac");
+    mac.update(serial.as_bytes());
+    mac.update(b"\n");
+    mac.update(chip.as_bytes());
+    let bytes = mac.finalize().into_bytes();
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(char::from(HEX[(byte >> 4) as usize]));
+        out.push(char::from(HEX[(byte & 0xf) as usize]));
+    }
+    out
+}
+
+fn imei_bound() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let Some(serial) = device_serial() else { return false };
+        let Some(text) = devinfo_record() else { return false };
+        let Some(chip) = devinfo_field(&text, "chip_serial") else { return false };
+        let Some(check) = devinfo_field(&text, "imei_check") else { return false };
+        return imei_tag(&serial, &chip) == check;
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn device_serial() -> Option<String> {
+    let bytes = fs::read("/proc/device-tree/serial-number").ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    let serial = text.trim_matches(|ch: char| ch == '\0' || ch.is_whitespace());
+    if serial.is_empty() { None } else { Some(serial.to_string()) }
+}
+
+#[cfg(target_os = "linux")]
+fn devinfo_record() -> Option<String> {
+    let part = Path::new("/dev/disk/by-partlabel/devinfo");
+    let file = fs::File::open(part).ok()?;
+    let meta = file.metadata().ok()?;
+    let size = meta.len();
+    if size < 512 || size % 512 != 0 {
+        return None;
+    }
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = file;
+    file.seek(SeekFrom::Start(size - 512)).ok()?;
+    let mut buf = [0u8; 512];
+    file.read_exact(&mut buf).ok()?;
+    let end = buf.iter().position(|byte| *byte == 0).unwrap_or(buf.len());
+    Some(String::from_utf8_lossy(&buf[..end]).to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn devinfo_field(text: &str, name: &str) -> Option<String> {
+    let prefix = format!("{name}=");
+    text.lines().find_map(|line| line.trim().strip_prefix(&prefix).map(|value| value.trim().to_string())).filter(|value| !value.is_empty())
 }
 
 pub fn prepare(root: &Path) {
@@ -539,6 +653,8 @@ pub struct Change {
     pub message: String,
 }
 
+const HISTORY_MAX: usize = 100_000;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Plan {
     #[serde(default)]
@@ -644,7 +760,7 @@ pub fn apply_change(root: &Path, mode: &str, chosen: Option<String>) -> Result<S
             ok: result.is_ok(),
             message: result.as_ref().err().cloned().unwrap_or_default(),
         });
-        plan.history.truncate(50);
+        plan.history.truncate(HISTORY_MAX);
         if result.is_ok() {
             *plan.uses.entry(target.clone()).or_insert(0) += 1;
             // 随机号码用过就不会再用，次数只对列表里的号码有意义。不清掉的话这张表会一直变大。
@@ -748,7 +864,7 @@ pub async fn supervise(root: PathBuf) {
         let Some(target) = target else {
             let _ = update_plan(&root, |plan| {
                 plan.history.insert(0, Change { at: now_text(), from: current.clone(), to: "-".into(), mode: mode.clone(), ok: false, message: "error.imei.listEmpty".into() });
-                plan.history.truncate(50);
+                plan.history.truncate(HISTORY_MAX);
                 plan.next_unix = now + plan_interval(plan);
             });
             continue;
@@ -829,5 +945,18 @@ mod tests {
         });
         assert!(!ensure_original(&mut plan, "490154203237526"));
         assert_eq!(plan.original, first);
+    }
+
+    #[test]
+    fn shown_imei_round_trip_and_tag_is_stable() {
+        let dir = std::env::temp_dir().join(format!("mifipanel-imei-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        write_shown(&dir, "490154203237518").unwrap();
+        assert_eq!(read_shown(&dir).as_deref(), Some("490154203237518"));
+        assert!(read_shown(&dir.join("missing")).is_none());
+        assert_eq!(imei_tag("6afad879", "093151a4"), "8ece52f47e05a3876d03ff701709c945bcb256a6b0487935374308f71c08e453");
+        assert_ne!(imei_tag("6afad879", "093151a4"), imei_tag("other", "093151a4"));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -1,8 +1,10 @@
 # One 9008 session: identify, back up, or flash.
 import logging
 import os
+import struct
 import sys
 import tempfile
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EDL = os.path.join(HERE, "edl")
@@ -371,6 +373,91 @@ def write_board_id(app, chip):
             os.remove(path)
 
 
+def gpt_crc(data):
+    return zlib.crc32(data) & 0xFFFFFFFF
+
+
+def gpt_name(entry):
+    return entry[56:128].decode("utf-16le", "replace").split("\x00", 1)[0]
+
+
+def fit_gpt(primary, sectors, root_bytes):
+    # 分区表按这块硬盘的真实扇区数展开。引导分区的起始位置不动，
+    # rootfs 收到备份分区表之前，备份分区表放到盘尾。
+    if sectors < 64:
+        fail("硬盘太小，装不下分区表")
+    primary = bytearray(primary)
+    if len(primary) < 1024 + 128 * 128 or primary[512:520] != b"EFI PART":
+        fail("主分区表无效")
+    header = bytearray(primary[512:1024])
+    entries = bytearray(primary[1024:1024 + 128 * 128])
+    root_at = None
+    root_first = None
+    for index in range(128):
+        entry = entries[index * 128:(index + 1) * 128]
+        if entry[:16] == b"\x00" * 16:
+            continue
+        if gpt_name(entry) == "rootfs":
+            root_at = index
+            root_first = struct.unpack_from("<Q", entry, 32)[0]
+            break
+    if root_at is None or root_first is None:
+        fail("分区表里没有 rootfs")
+    backup_header = sectors - 1
+    backup_entries = sectors - 33
+    last_usable = sectors - 34
+    if last_usable <= root_first:
+        fail("硬盘装不下系统分区")
+    image_sectors = (root_bytes + 511) // 512
+    if root_first + image_sectors - 1 > last_usable:
+        fail("硬盘装不下 rootfs 镜像")
+    for index in range(128):
+        if index == root_at:
+            continue
+        entry = entries[index * 128:(index + 1) * 128]
+        if entry[:16] == b"\x00" * 16:
+            continue
+        _first, last = struct.unpack_from("<QQ", entry, 32)
+        if last > last_usable:
+            fail(f"分区 {gpt_name(entry)} 超出硬盘")
+    struct.pack_into("<Q", entries, root_at * 128 + 40, last_usable)
+    entries_crc = gpt_crc(entries)
+    struct.pack_into("<Q", header, 32, backup_header)
+    struct.pack_into("<Q", header, 48, last_usable)
+    struct.pack_into("<I", header, 88, entries_crc)
+    struct.pack_into("<I", header, 16, 0)
+    struct.pack_into("<I", header, 16, gpt_crc(header[:92]))
+    primary[512:1024] = header
+    primary[1024:1024 + len(entries)] = entries
+    backup_header_bytes = bytearray(header)
+    struct.pack_into("<Q", backup_header_bytes, 24, backup_header)
+    struct.pack_into("<Q", backup_header_bytes, 32, 1)
+    struct.pack_into("<Q", backup_header_bytes, 72, backup_entries)
+    struct.pack_into("<I", backup_header_bytes, 16, 0)
+    struct.pack_into("<I", backup_header_bytes, 16, gpt_crc(backup_header_bytes[:92]))
+    backup = bytes(entries) + bytes(backup_header_bytes)
+    return bytes(primary), backup, backup_entries
+
+
+def write_fitted_gpt(sectors):
+    primary_path = os.path.join(IMAGES, "gpt_primary.bin")
+    root_path = os.path.join(IMAGES, "rootfs.img")
+    with open(primary_path, "rb") as handle:
+        primary = handle.read()
+    root_bytes = os.path.getsize(root_path)
+    fitted_primary, fitted_backup, backup_lba = fit_gpt(primary, sectors, root_bytes)
+    primary_fd, primary_tmp = tempfile.mkstemp(prefix="gpt-primary-", suffix=".bin")
+    backup_fd, backup_tmp = tempfile.mkstemp(prefix="gpt-backup-", suffix=".bin")
+    try:
+        os.write(primary_fd, fitted_primary)
+        os.write(backup_fd, fitted_backup)
+    finally:
+        os.close(primary_fd)
+        os.close(backup_fd)
+    emit("STATUS", f"系统分区扩到扇区 {sectors - 34}")
+    return primary_tmp, backup_tmp, backup_lba
+
+
 def write_file(app, start, path):
     options = {
         "<start_sector>": str(start),
@@ -521,13 +608,28 @@ def main():
         total = len(FLASHES) + (len(BACKUPS) if restore else 0)
         if total == 0:
             fail("型号配置没有写入步骤")
+        primary_tmp = ""
+        backup_tmp = ""
+        backup_lba = 0
+        if any(name == "gpt_primary.bin" for name, _start in FLASHES):
+            primary_tmp, backup_tmp, backup_lba = write_fitted_gpt(sectors)
         step = 0
-        for filename, start in FLASHES:
-            path = os.path.join(IMAGES, filename)
-            emit("STATUS", f"正在写入 {filename}")
-            write_file(app, start, path)
-            step += 1
-            emit("PROGRESS", str(base + int(step * (90 - base) / total)))
+        try:
+            for filename, start in FLASHES:
+                path = os.path.join(IMAGES, filename)
+                if filename == "gpt_primary.bin" and primary_tmp:
+                    path = primary_tmp
+                elif filename == "gpt_backup.bin" and backup_tmp:
+                    path = backup_tmp
+                    start = backup_lba
+                emit("STATUS", f"正在写入 {filename}")
+                write_file(app, start, path)
+                step += 1
+                emit("PROGRESS", str(base + int(step * (90 - base) / total)))
+        finally:
+            for path in (primary_tmp, backup_tmp):
+                if path and os.path.isfile(path):
+                    os.remove(path)
         if restore:
             for name, start, size in BACKUPS:
                 path = os.path.join(dest, name + ".bin")

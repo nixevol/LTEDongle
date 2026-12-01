@@ -1569,6 +1569,9 @@ fn advance_claims(found: &[adb::AdbDevice], claims: &Arc<Mutex<Vec<Claim>>>, tx:
                         note = "，已安装 MiFiPanel".into();
                     }
                 }
+                if let Err(err) = adb::bind_imei(&device, &claim.chip_serial) {
+                    note.push_str(&format!("，IMEI 校验未写入：{err}"));
+                }
                 let _ = tx.send(EventMsg::Status(claim.location.clone(), format!("正在重启以应用新序列号{note}")));
                 let _ = adb::reboot(&device);
                 if let Some(slot) = claims.lock().unwrap().iter_mut().find(|item| item.location == claim.location) {

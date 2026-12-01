@@ -176,6 +176,81 @@ systemctl enable flasher-serial.service
     .into()
 }
 
+fn imei_pepper() -> String {
+    const MASK: u8 = 0xA5;
+    const PARTS: [&[u8]; 7] = [
+        &[0xc7, 0x93, 0xc3, 0x94],
+        &[0xc6, 0x91, 0xc0, 0x97],
+        &[0x9d, 0xc4, 0x95, 0xc1],
+        &[0x91, 0x92, 0xc6, 0x96],
+        &[0xc8, 0xcc, 0xc3, 0xcc],
+        &[0xd5, 0xc4, 0xcb, 0xc0],
+        &[0xc9],
+    ];
+    let mut out = String::new();
+    for part in PARTS {
+        for byte in part {
+            out.push(char::from(byte ^ MASK));
+        }
+    }
+    out
+}
+
+fn imei_tag(serial: &str, chip: &str) -> String {
+    use hmac::{Hmac, Mac};
+    use sha2::Sha256;
+    let pepper = imei_pepper();
+    let mut mac = Hmac::<Sha256>::new_from_slice(pepper.as_bytes()).expect("hmac");
+    mac.update(serial.as_bytes());
+    mac.update(b"\n");
+    mac.update(chip.as_bytes());
+    let bytes = mac.finalize().into_bytes();
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(char::from(HEX[(byte >> 4) as usize]));
+        out.push(char::from(HEX[(byte & 0xf) as usize]));
+    }
+    out
+}
+
+pub fn bind_imei(device: &AdbDevice, chip_serial: &str) -> Result<(), String> {
+    if chip_serial.len() < 4 || chip_serial.len() > 16 || !chip_serial.chars().all(|ch| ch.is_ascii_hexdigit()) {
+        return Err("没有芯片号，不能写 IMEI 校验".into());
+    }
+    let _guard = adb_lock();
+    let serial = shell(device, "tr -d '\\000\\r\\n' < /proc/device-tree/serial-number")?;
+    let serial = serial.trim();
+    if serial.is_empty() {
+        return Err("没有读到开机序列号".into());
+    }
+    let check = imei_tag(serial, chip_serial);
+    shell(device, &bind_imei_script(&check))?;
+    Ok(())
+}
+
+fn bind_imei_script(check: &str) -> String {
+    format!(
+        r#"
+check='{check}'
+printf '%s' "$check" | grep -Eq '^[0-9a-fA-F]{{64}}$' || exit 1
+part=/dev/disk/by-partlabel/devinfo
+[ -b "$part" ] || exit 1
+sz=$(blockdev --getsz "$part" 2>/dev/null || echo 0)
+[ "$sz" -gt 0 ] || exit 1
+data=$(dd if="$part" bs=512 skip=$((sz - 1)) count=1 status=none 2>/dev/null | tr -d '\000')
+tmp=$(mktemp)
+dd if=/dev/zero of="$tmp" bs=512 count=1 status=none
+{{
+  printf '%s\n' "$data" | grep -v '^imei_check=' | sed '/^$/d'
+  printf 'imei_check=%s\n' "$check"
+}} | dd of="$tmp" bs=512 conv=notrunc status=none
+dd if="$tmp" of="$part" bs=512 seek=$((sz - 1)) conv=notrunc status=none
+rm -f "$tmp"
+"#
+    )
+}
+
 pub fn reboot(device: &AdbDevice) -> Result<(), String> {
     let _guard = adb_lock();
     shell(device, "reboot")?;

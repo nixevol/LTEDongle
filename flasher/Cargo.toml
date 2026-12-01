@@ -6,3 +6,5 @@ description = "9008 离线刷机工具"
 
 [dependencies]
 fltk = { version = "1.5", features = ["fltk-bundled"] }
+hmac = "0.12"
+sha2 = "0.10"

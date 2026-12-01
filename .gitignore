@@ -15,9 +15,7 @@ backup/
 
 # 刷机工具离线运行时（edl、Python，体积大，本机保留）
 flasher/images/
-# boot 和 rootfs 体积大，留在本机。其余引导镜像随仓库走，换机器拉取后就能刷。
-flasher/devices/*/images/boot.img
-flasher/devices/*/images/rootfs.img
+# 引导和系统镜像随仓库走，换机器拉取后就能刷。刷机前备份不入库。
 flasher/devices/*/images/*.before-*
 flasher/devices/selected.txt
 flasher/runtime/
