@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
     <link rel="stylesheet" href="/layuimini/lib/font-awesome-4.7.0/css/font-awesome.min.css" media="all">
     <link rel="stylesheet" href="/layuimini/css/public.css?v=5" media="all">
-    <script src="/i18n/i18n.js?v=18"></script>
+    <script src="/i18n/i18n.js?v=24"></script>
     <style>
         html, body { height: 100%; background: #f2f2f2; }
         body { margin: 0; overflow: auto; }
@@ -32,7 +32,11 @@
         .set-actions { display: flex; justify-content: flex-end; min-width: 0; }
         .set-actions .layui-btn, .set-foot .layui-btn { width: auto; }
         .set-file { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
-        .set-file input { flex: 1; min-width: 0; }
+        .set-pick { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
+        .set-file .set-pick { flex: 1; }
+        .set-pick-btn { flex: none; width: auto; }
+        .set-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #909399; }
+        .set-pick-input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
         .set-fields input[type="time"], .set-fields input[type="text"], .set-fields input[type="password"] { border: 1px solid #dcdfe6; border-radius: 3px; padding: 0 8px; }
         .set-langs, .set-days { display: flex; flex-wrap: wrap; gap: 6px; }
         .set-langs button, .set-days button { min-width: 36px; height: 32px; padding: 0 10px; border: 1px solid #dcdfe6; border-radius: 3px; background: #fff; color: #303133; cursor: pointer; }
@@ -48,7 +52,7 @@
         .set-lib:first-child { padding-top: 0; border-top: 0; }
         .set-lib b { display: block; color: #303133; font-weight: 650; }
         .set-lib span { color: #047857; font-size: 13px; }
-        .set-lib input[type="file"] { max-width: 100%; }
+        .set-lib .set-pick { width: 100%; }
         .set-lib button { align-self: flex-end; width: auto; height: 32px; line-height: 30px; }
         @media (max-width: 640px) {
             .set-grid { grid-template-columns: minmax(0, 1fr); }
@@ -208,11 +212,36 @@
     function ask(text, next) {
         var api = (window.parent && window.parent.layer) || window.layer;
         if (api && api.confirm) {
-            api.confirm(text, { title: false }, function (index) { api.close(index); next(); });
+            api.confirm(text, { title: false, btn: window.__layerBtn }, function (index) { api.close(index); next(); });
             return;
         }
         if (window.confirm(text)) next();
     }
+    function paintPick(input) {
+        if (!input._pickName) return;
+        var file = input.files && input.files[0];
+        input._pickName.textContent = file ? file.name : I18n.t("file.none");
+    }
+    function bindPick(input) {
+        var pick = document.createElement("span");
+        pick.className = "set-pick";
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "layui-btn layui-btn-primary layui-btn-sm set-pick-btn";
+        button.textContent = I18n.t("file.choose");
+        var name = document.createElement("span");
+        name.className = "set-pick-name";
+        name.textContent = I18n.t("file.none");
+        input.classList.add("set-pick-input");
+        input.parentNode.insertBefore(pick, input);
+        pick.appendChild(button);
+        pick.appendChild(name);
+        pick.appendChild(input);
+        input._pickName = name;
+        button.addEventListener("click", function () { input.click(); });
+        input.addEventListener("change", function () { paintPick(input); });
+    }
+    document.querySelectorAll("input[type='file']").forEach(bindPick);
     function markLang() {
         var current = (window.I18n && I18n.lang) || "zh-CN";
         document.querySelectorAll("#langs button").forEach(function (button) {
@@ -293,7 +322,7 @@
                 var data = await response.json();
                 if (data.error === "error.session") { window.top.location.href = "/login"; return; }
                 if (data.error) toast(explain(data), false);
-                else { label.textContent = verText(data.version); input.value = ""; toast(I18n.t("settings.updated"), true); }
+                else { label.textContent = verText(data.version); input.value = ""; paintPick(input); toast(I18n.t("settings.updated"), true); }
             } catch (err) {
                 toast(I18n.t("error.zip"), false);
             } finally {
@@ -540,6 +569,7 @@
                 if (session(data)) return;
                 if (data.error) { toast(explain(data), false); return; }
                 input.value = "";
+                paintPick(input);
                 toast(I18n.t("system.upgraded"), true);
                 setTimeout(function () { window.top.location.reload(); }, 8000);
             });

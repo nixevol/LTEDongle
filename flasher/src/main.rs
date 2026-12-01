@@ -56,6 +56,7 @@ enum JobKind {
     Info,
     Backup,
     Flash,
+    Reset,
 }
 
 struct Device {
@@ -194,9 +195,11 @@ fn task_running(dev: &Device) -> bool {
         || dev.status == "备份中"
         || dev.status == "正在备份整盘"
         || dev.status == "写入中"
+        || dev.status == "正在重启"
         || dev.status == INSTALLING_DRIVER
         || dev.status.starts_with("正在写入")
         || dev.status.starts_with("正在写回")
+        || dev.status.starts_with("正在重启")
 }
 
 fn scan_ports(vid: &str, pid: &str) -> Result<Vec<(String, String, String, String)>, String> {
@@ -497,6 +500,12 @@ fn run_worker(args: &[String], tx: &mpsc::Sender<EventMsg>, location: &str) -> R
 }
 
 fn execute(location: &str, port: &str, known_serial: &str, kind: JobKind, full: bool, parts: bool, resume: bool, profile: &Profile, tx: &mpsc::Sender<EventMsg>) -> Result<&'static str, String> {
+    if kind == JobKind::Reset {
+        confirm_port(location, &profile.vid, &profile.pid)?;
+        let _ = tx.send(EventMsg::Status(location.to_string(), "正在重启".into()));
+        run_worker(&profile_args(profile, &["reset", "--port", port]), tx, location)?;
+        return Ok("reset");
+    }
     confirm_port(location, &profile.vid, &profile.pid)?;
     let _ = tx.send(EventMsg::Status(location.to_string(), "正在识别".into()));
     let info = run_worker(&profile_args(profile, &["info", "--port", port]), tx, location)?;
@@ -992,7 +1001,9 @@ fn main() {
         let tx = tx.clone();
         thread::spawn(move || loop {
             let _manual = adb_refresh.swap(false, Ordering::SeqCst);
-            let found = adb::list_devices();
+            let mut found = adb::list_devices();
+            let seen: Vec<String> = found.iter().map(|device| device.serial.to_ascii_lowercase()).collect();
+            found.extend(adb::list_bootloaders().into_iter().filter(|device| !seen.iter().any(|serial| serial == &device.serial.to_ascii_lowercase())));
             if adb_tx.send(found.clone()).is_err() {
                 break;
             }
@@ -1155,7 +1166,15 @@ fn main() {
                 }
             }
             while let Ok(found) = adb_rx.try_recv() {
-                let notes = adb_notes.lock().unwrap();
+                let previous: Vec<String> = adb_devices.lock().unwrap().iter().map(adb::track_key).collect();
+                let mut notes = adb_notes.lock().unwrap();
+                // 离开列表后再回来是一次新的连接。上次操作留下的状态不再沿用。
+                for device in &found {
+                    let key = adb::track_key(device);
+                    if !previous.iter().any(|old| old == &key) {
+                        notes.remove(&key);
+                    }
+                }
                 let versions = adb_versions.lock().unwrap();
                 *adb_devices.lock().unwrap() = overlay_adb(found, &notes, &versions);
                 drop(versions);
@@ -1259,6 +1278,7 @@ fn job_status(kind: JobKind) -> &'static str {
         JobKind::Info => "正在识别",
         JobKind::Backup => "备份中",
         JobKind::Flash => "写入中",
+        JobKind::Reset => "正在重启",
     }
 }
 
@@ -1288,7 +1308,7 @@ fn enqueue(queue: &Arc<Mutex<VecDeque<Job>>>, devices: &Arc<Mutex<Vec<Device>>>,
     if task_running(dev) {
         return;
     }
-    if kind != JobKind::Info && (dev.mismatch || !dev.info_done || dev.chip.is_empty()) {
+    if kind != JobKind::Info && kind != JobKind::Reset && (dev.mismatch || !dev.info_done || dev.chip.is_empty()) {
         return;
     }
     dev.queued = true;
@@ -1302,10 +1322,10 @@ fn enqueue(queue: &Arc<Mutex<VecDeque<Job>>>, devices: &Arc<Mutex<Vec<Device>>>,
 }
 
 fn popup_menu(queue: &Arc<Mutex<VecDeque<Job>>>, devices: &Arc<Mutex<Vec<Device>>>, location: &str, is_busy: bool, x: i32, y: i32) {
-    let flag = if is_busy { MenuFlag::Inactive } else { MenuFlag::Normal };
-    let item = |text| CMenuItem {
+    let in_edl = devices.lock().unwrap().iter().find(|dev| dev.location == location).is_some_and(|dev| dev.present && !task_running(dev));
+    let item = |text, enabled| CMenuItem {
         text: Some(text),
-        flags: flag,
+        flags: if enabled { MenuFlag::Normal } else { MenuFlag::Inactive },
         shortcut: Shortcut::None,
         cb: None,
         labeltype: LabelType::Normal,
@@ -1313,14 +1333,12 @@ fn popup_menu(queue: &Arc<Mutex<VecDeque<Job>>>, devices: &Arc<Mutex<Vec<Device>
         labelsize: 15,
         labelcolor: Color::Foreground,
     };
-    let menu = MenuItem::new_from_cmenu(&[item("备份"), item("刷机")]);
+    let menu = MenuItem::new_from_cmenu(&[item("备份", !is_busy), item("刷机", !is_busy), item("重启进入系统", in_edl)]);
     let Some(item) = menu.popup(x, y) else { return };
-    if is_busy {
-        return;
-    }
     match item.label().unwrap_or_default().as_str() {
-        "备份" => enqueue(queue, devices, location, JobKind::Backup),
-        "刷机" => enqueue(queue, devices, location, JobKind::Flash),
+        "备份" if !is_busy => enqueue(queue, devices, location, JobKind::Backup),
+        "刷机" if !is_busy => enqueue(queue, devices, location, JobKind::Flash),
+        "重启进入系统" if in_edl => enqueue(queue, devices, location, JobKind::Reset),
         _ => {}
     }
 }
@@ -1720,7 +1738,40 @@ fn adb_popup(
         labelsize: 15,
         labelcolor: Color::Foreground,
     };
-    let menu = MenuItem::new_from_cmenu(&[item("校准标记"), item("安装 MiFiPanel"), item("重启系统")]);
+    if device.bootloader {
+        let menu = MenuItem::new_from_cmenu(&[item("重启到系统"), item("重启到9008")]);
+        let Some(item) = menu.popup(x, y) else { return };
+        let serial = device.serial.clone();
+        let key = adb::track_key(device);
+        let tx = tx.clone();
+        let adb_refresh = Arc::clone(adb_refresh);
+        match item.label().unwrap_or_default().as_str() {
+            "重启到系统" => {
+                thread::spawn(move || {
+                    let status = match adb::reboot_fastboot(&serial) {
+                        Ok(()) => "已重启进入系统".to_string(),
+                        Err(err) => format!("重启失败：{err}"),
+                    };
+                    let _ = tx.send(EventMsg::AdbStatus(key, status));
+                    adb_refresh.store(true, Ordering::SeqCst);
+                });
+            }
+            "重启到9008" => {
+                thread::spawn(move || {
+                    let _ = tx.send(EventMsg::AdbStatus(key.clone(), "正在进入 9008".into()));
+                    let status = match adb::enter_edl_fastboot(&serial) {
+                        Ok(()) => "已进入 9008".to_string(),
+                        Err(err) => err,
+                    };
+                    let _ = tx.send(EventMsg::AdbStatus(key, status));
+                    adb_refresh.store(true, Ordering::SeqCst);
+                });
+            }
+            _ => {}
+        }
+        return;
+    }
+    let menu = MenuItem::new_from_cmenu(&[item("校准标记"), item("安装 MiFiPanel"), item("重启系统"), item("进入9008模式")]);
     let Some(item) = menu.popup(x, y) else { return };
     match item.label().unwrap_or_default().as_str() {
         "校准标记" => {
@@ -1782,6 +1833,21 @@ fn adb_popup(
             let adb_refresh = Arc::clone(adb_refresh);
             thread::spawn(move || {
                 let _ = adb::reboot(&device);
+                adb_refresh.store(true, Ordering::SeqCst);
+            });
+        }
+        "进入9008模式" => {
+            let device = device.clone();
+            let tx = tx.clone();
+            let adb_refresh = Arc::clone(adb_refresh);
+            thread::spawn(move || {
+                let key = adb::track_key(&device);
+                let _ = tx.send(EventMsg::AdbStatus(key.clone(), "正在进入 9008".into()));
+                let status = match adb::enter_edl(&device) {
+                    Ok(()) => "已进入 9008".to_string(),
+                    Err(err) => err,
+                };
+                let _ = tx.send(EventMsg::AdbStatus(key, status));
                 adb_refresh.store(true, Ordering::SeqCst);
             });
         }
@@ -1918,6 +1984,9 @@ fn apply(devices: &Arc<Mutex<Vec<Device>>>, msg: EventMsg, expected_chip: &str) 
                         dev.mismatch = false;
                         dev.status = "9008".into();
                     }
+                } else if kind == "reset" {
+                    dev.progress = 0;
+                    dev.status = "已重启进入系统".into();
                 } else {
                     dev.progress = 100;
                     dev.status = if kind == "flash" { DONE.into() } else { "备份完成".into() };

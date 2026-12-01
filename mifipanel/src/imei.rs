@@ -221,6 +221,24 @@ fn devinfo_field(text: &str, name: &str) -> Option<String> {
     text.lines().find_map(|line| line.trim().strip_prefix(&prefix).map(|value| value.trim().to_string())).filter(|value| !value.is_empty())
 }
 
+/// 刷机时写入 devinfo 的 9008 芯片号。没有记录时返回空。
+pub fn board_serial() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let text = devinfo_record()?;
+        let chip = devinfo_field(&text, "chip_serial")?;
+        let chip = chip.trim().trim_start_matches("0x").trim_start_matches("0X").to_ascii_lowercase();
+        if (4..=16).contains(&chip.len()) && chip.chars().all(|ch| ch.is_ascii_hexdigit()) {
+            return Some(chip);
+        }
+        return None;
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
 pub fn prepare(root: &Path) {
     crate::imei_adapt::prepare(root);
 }

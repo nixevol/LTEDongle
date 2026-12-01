@@ -21,6 +21,8 @@ pub struct AdbDevice {
     pub mark_chip: String,
     pub panel_version: String,
     pub status: String,
+    /// 停在 fastboot，不是已经进了系统的 ADB。
+    pub bootloader: bool,
     /// 这次刷新已经从设备读到硬件信息。版本另查，避免查版本失败时把整行丢掉。
     pub probed: bool,
 }
@@ -87,9 +89,34 @@ impl AdbDevice {
             mark_chip: String::new(),
             panel_version: String::new(),
             status: String::new(),
+            bootloader: false,
             probed: false,
         }
     }
+}
+
+pub fn list_bootloaders() -> Vec<AdbDevice> {
+    fastboot_serials()
+        .into_iter()
+        .map(|serial| AdbDevice {
+            serial,
+            transport: String::new(),
+            chip: String::new(),
+            port: String::new(),
+            cores: String::new(),
+            memory: String::new(),
+            disk: String::new(),
+            system: String::new(),
+            marked: String::new(),
+            host: String::new(),
+            board_model: String::new(),
+            mark_chip: String::new(),
+            panel_version: String::new(),
+            status: "bootloader模式".into(),
+            bootloader: true,
+            probed: false,
+        })
+        .collect()
 }
 
 pub fn mark(device: &AdbDevice, _chip_serial: &str, _model_id: &str) -> Result<String, String> {
@@ -570,6 +597,113 @@ fn panel_bundle() -> Result<PanelBundle, String> {
     Err("未找到 MiFiPanel 安装文件".into())
 }
 
+pub fn enter_edl(device: &AdbDevice) -> Result<(), String> {
+    let before = fastboot_serials();
+    {
+        let _guard = adb_lock();
+        adb_reboot(device, "bootloader")?;
+    }
+    let serial = match wait_fastboot(&device.serial, &before, Duration::from_secs(30)) {
+        Ok(serial) => serial,
+        Err(err) => {
+            let _guard = adb_lock();
+            let _ = adb_reboot(device, "");
+            return Err(format!("进入 9008 失败：{err}"));
+        }
+    };
+    enter_edl_fastboot(&serial)
+}
+
+pub fn reboot_fastboot(serial: &str) -> Result<(), String> {
+    fastboot_output(serial, &["reboot"]).map(|_| ())
+}
+
+pub fn enter_edl_fastboot(serial: &str) -> Result<(), String> {
+    if fastboot_oem_entered(serial, "edl") || fastboot_oem_entered(serial, "reboot-edl") {
+        return Ok(());
+    }
+    let _ = fastboot_output(serial, &["reboot"]);
+    Err("进入 9008 失败，已重启回系统".into())
+}
+
+fn adb_reboot(device: &AdbDevice, target: &str) -> Result<(), String> {
+    let mut cmd = command("adb");
+    if !device.transport.is_empty() {
+        cmd.arg("-t").arg(&device.transport);
+    } else if !device.serial.is_empty() {
+        cmd.arg("-s").arg(&device.serial);
+    }
+    cmd.arg("reboot");
+    if !target.is_empty() {
+        cmd.arg(target);
+    }
+    let output = cmd.output().map_err(|err| format!("无法启动 adb：{err}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let err = String::from_utf8_lossy(&output.stderr);
+    let err = err.trim();
+    Err(if err.is_empty() { "adb 重启失败".into() } else { err.chars().take(180).collect() })
+}
+
+fn wait_fastboot(adb_serial: &str, before: &[String], limit: Duration) -> Result<String, String> {
+    let started = std::time::Instant::now();
+    loop {
+        let now = fastboot_serials();
+        if let Some(serial) = now.iter().find(|serial| serial.eq_ignore_ascii_case(adb_serial)) {
+            return Ok(serial.clone());
+        }
+        if let Some(serial) = now.iter().find(|serial| !before.iter().any(|old| old.eq_ignore_ascii_case(serial))) {
+            return Ok(serial.clone());
+        }
+        if started.elapsed() > limit {
+            return Err("没有进入 bootloader".into());
+        }
+        std::thread::sleep(Duration::from_millis(400));
+    }
+}
+
+fn fastboot_serials() -> Vec<String> {
+    let Ok(output) = command("fastboot").arg("devices").output() else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split_whitespace();
+            let serial = parts.next()?.trim();
+            let state = parts.next()?.trim();
+            if serial.is_empty() || state != "fastboot" {
+                None
+            } else {
+                Some(serial.to_string())
+            }
+        })
+        .collect()
+}
+
+fn fastboot_oem_entered(serial: &str, name: &str) -> bool {
+    match fastboot_output(serial, &["oem", name]) {
+        Ok(_) => true,
+        Err(text) if fastboot_unknown(&text) || text.starts_with("无法启动 fastboot") => false,
+        Err(_) => !fastboot_serials().iter().any(|item| item.eq_ignore_ascii_case(serial)),
+    }
+}
+
+fn fastboot_output(serial: &str, args: &[&str]) -> Result<String, String> {
+    let output = command("fastboot").arg("-s").arg(serial).args(args).output().map_err(|err| format!("无法启动 fastboot：{err}"))?;
+    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&output.stderr));
+    if output.status.success() && !fastboot_unknown(&text) {
+        return Ok(text);
+    }
+    Err(text)
+}
+
+fn fastboot_unknown(text: &str) -> bool {
+    text.to_ascii_lowercase().contains("unknown command")
+}
+
 fn push(device: &AdbDevice, local: &std::path::Path, remote: &str) -> Result<(), String> {
     let mut cmd = command("adb");
     if !device.transport.is_empty() {
@@ -588,7 +722,13 @@ fn push(device: &AdbDevice, local: &std::path::Path, remote: &str) -> Result<(),
 
 #[cfg(test)]
 mod tests {
-    use super::panel_version_text;
+    use super::{fastboot_unknown, panel_version_text};
+
+    #[test]
+    fn unknown_fastboot_command_is_rejected() {
+        assert!(fastboot_unknown("FAILED (remote: 'unknown command')\n"));
+        assert!(!fastboot_unknown("OKAY [  0.003s]\n"));
+    }
 
     #[test]
     fn version_text_keeps_number() {

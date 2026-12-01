@@ -25,6 +25,14 @@
     "missing": "這台裝置還沒有安裝終端程式",
     "down": "終端暫時打不開，請稍後再試"
   },
+  "file": {
+    "choose": "選擇檔案",
+    "none": "未選擇檔案"
+  },
+  "dialog": {
+    "yes": "確定",
+    "no": "取消"
+  },
   "shell": {
     "expand": "展開或收合",
     "modules": "選擇模組",
@@ -771,6 +779,9 @@
     "wan": "允許外網存取後台",
     "ssh": "開啟 SSH",
     "wizard": "初次設定",
+    "noticeTitle": "提示",
+    "notice": "請及時修改後台和熱點的初始密碼。",
+    "ok": "確定",
     "adminPassword": "後台密碼",
     "adminPassword2": "再輸入一次",
     "hotspot": "熱點名稱",

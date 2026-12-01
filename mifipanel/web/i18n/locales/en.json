@@ -25,6 +25,14 @@
     "missing": "The terminal program is not installed on this device",
     "down": "The terminal is not ready yet. Try again in a moment"
   },
+  "file": {
+    "choose": "Choose file",
+    "none": "No file chosen"
+  },
+  "dialog": {
+    "yes": "OK",
+    "no": "Cancel"
+  },
   "shell": {
     "expand": "Expand or collapse",
     "modules": "Modules",
@@ -771,6 +779,9 @@
     "wan": "WAN access",
     "ssh": "Enable SSH",
     "wizard": "First-time setup",
+    "noticeTitle": "Notice",
+    "notice": "Please change the initial admin and hotspot passwords.",
+    "ok": "OK",
     "adminPassword": "Admin password",
     "adminPassword2": "Repeat",
     "hotspot": "Hotspot name",

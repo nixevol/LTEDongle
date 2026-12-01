@@ -25,6 +25,14 @@
     "missing": "这台设备还没有安装终端程序",
     "down": "终端暂时打不开，请稍后再试"
   },
+  "file": {
+    "choose": "选择文件",
+    "none": "未选择文件"
+  },
+  "dialog": {
+    "yes": "确定",
+    "no": "取消"
+  },
   "shell": {
     "expand": "展开或收起",
     "modules": "选择模块",
@@ -771,6 +779,9 @@
     "wan": "允许外网访问后台",
     "ssh": "开启 SSH",
     "wizard": "首次设置",
+    "noticeTitle": "提示",
+    "notice": "请及时修改后台和热点的初始密码。",
+    "ok": "确定",
     "adminPassword": "后台密码",
     "adminPassword2": "再输入一次",
     "hotspot": "热点名称",

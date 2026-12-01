@@ -1626,9 +1626,27 @@ fn renamed(radios: &[RadioSaved], ssid: Option<&str>, password: Option<&str>) ->
     Ok(out)
 }
 
+pub(crate) fn hotspot_name(serial: &str) -> Option<String> {
+    let serial = serial.trim().trim_start_matches("0x").trim_start_matches("0X");
+    if serial.len() < 4 || serial.len() > 16 || !serial.chars().all(|ch| ch.is_ascii_hexdigit()) {
+        return None;
+    }
+    clean_ssid(&format!("MF-{}", serial.to_ascii_lowercase())).ok()
+}
+
+/// 没有自定义名称时用 MF- 加 9008 芯片号。读不到芯片号时仍用原来的 UFI003。
+pub(crate) fn default_ssid() -> String {
+    crate::imei::board_serial().and_then(|serial| hotspot_name(&serial)).unwrap_or_else(|| "UFI003".into())
+}
+
 pub(crate) fn seed_identity(read: Option<(String, String, String, u32, bool)>) -> (String, String, String, u32, bool) {
-    let (ssid, password, _security, channel, hidden) = read.unwrap_or_else(|| ("UFI003".into(), String::new(), "wpa2".into(), 0, false));
-    let ssid = clean_ssid(ssid.trim()).unwrap_or_else(|_| "UFI003".into());
+    let fallback = default_ssid();
+    let (ssid, password, _security, channel, hidden) = read.unwrap_or_else(|| (fallback.clone(), String::new(), "wpa2".into(), 0, false));
+    let mut ssid = clean_ssid(ssid.trim()).unwrap_or_else(|_| fallback.clone());
+    // 旧镜像和空配置留下的占位名，换成这台机器自己的默认名。
+    if ssid == "UFI003" || ssid == "MiFi" {
+        ssid = fallback;
+    }
     if let Ok(password) = clean_password("wpa2", password.trim()) {
         return (ssid, password, "wpa2".into(), channel, hidden);
     }
@@ -1892,6 +1910,18 @@ mod tests {
         assert!(clean_egress("lan").is_err());
         assert_eq!(with_band_suffix("UFI003", "2.4"), "UFI003_2.4G");
         assert_eq!(with_band_suffix("UFI003_5G", "5"), "UFI003_5G");
+        assert_eq!(hotspot_name("118b6a07").as_deref(), Some("MF-118b6a07"));
+        assert_eq!(hotspot_name("0x118B6A07").as_deref(), Some("MF-118b6a07"));
+        assert!(hotspot_name("zz").is_none());
+        let hw = vec![
+            crate::hotspot::Hw { iface: "wlan0".into(), bands: vec!["2.4".into()] },
+            crate::hotspot::Hw { iface: "wlan1".into(), bands: vec!["5".into()] },
+        ];
+        let radios = seed_radios_from(&hw, (hotspot_name("118b6a07").unwrap(), DEFAULT_PASSWORD.into(), "wpa2".into(), 0, false)).unwrap();
+        assert_eq!(radios[0].ssid, "MF-118b6a07_2.4G");
+        assert_eq!(radios[1].ssid, "MF-118b6a07_5G");
+        assert_eq!(radios[0].password, DEFAULT_PASSWORD);
+        assert_eq!(radios[1].password, DEFAULT_PASSWORD);
         assert_eq!(auto_pool("192.168.0.1", 24), Some(("192.168.0.2".into(), "192.168.0.254".into())));
         assert_eq!(default_lan(0).gateway, "192.168.8.1");
         assert_eq!(default_lan(1).dhcp_start, "192.168.8.2");

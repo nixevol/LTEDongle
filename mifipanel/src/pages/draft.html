@@ -10,7 +10,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
     <link rel="stylesheet" href="/layuimini/css/public.css?v=5" media="all">
-    <script src="/i18n/i18n.js?v=18"></script>
+    <script src="/i18n/i18n.js?v=24"></script>
     <style>
         .sms-tools { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
         .sms-tools .layui-btn { width: auto; margin: 0 !important; }
@@ -162,7 +162,7 @@
                 return false;
             }
             else if (obj.event === 'send') {
-                layer.confirm(I18n.t("sms.sendAsk"), function (index) {
+                layer.confirm(I18n.t("sms.sendAsk"), { btn: window.__layerBtn }, function (index) {
                     postTo("SendSms?id=" + encodeURIComponent(data.sid));
                     obj.del();
                     layer.close(index);
@@ -170,7 +170,7 @@
 
             }
             else if (obj.event === 'delete') {
-                layer.confirm(I18n.t("sms.deleteAsk"), function (index) {
+                layer.confirm(I18n.t("sms.deleteAsk"), { btn: window.__layerBtn }, function (index) {
                     postTo("DeleteSms?id=" + encodeURIComponent(data.sid) + "&from=Tempdsms");
                     obj.del();
                     layer.close(index);
@@ -198,13 +198,13 @@
         document.getElementById("btn-delete").onclick = function () {
             var ids = selectedIds();
             if (!ids.length) { toast(I18n.t("sms.noneSelected"), false); return; }
-            layer.confirm(I18n.t("sms.deleteSelectedAsk"), function (index) {
+            layer.confirm(I18n.t("sms.deleteSelectedAsk"), { btn: window.__layerBtn }, function (index) {
                 layer.close(index);
                 postJson("/Home/Sms/Delete", { ids: ids }).then(showBatch).catch(function () { toast(I18n.t("error.sms.fail"), false); });
             });
         };
         document.getElementById("btn-clear").onclick = function () {
-            layer.confirm(I18n.t("sms.clearAsk"), function (index) {
+            layer.confirm(I18n.t("sms.clearAsk"), { btn: window.__layerBtn }, function (index) {
                 layer.close(index);
                 postJson("/Home/Sms/Clear", { kind: "draft" }).then(showBatch).catch(function () { toast(I18n.t("error.sms.fail"), false); });
             });

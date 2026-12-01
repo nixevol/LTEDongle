@@ -457,7 +457,7 @@ fn unavailable() -> Response {
         ("terminal.missing", "这台设备还没有安装终端程序")
     };
     let html = format!(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><script src=\"/i18n/i18n.js?v=22\"></script><style>html,body{{height:100%;margin:0}}body{{display:flex;align-items:center;justify-content:center;background:#f6f6f6;color:#333;font:15px/1.6 sans-serif}}p{{margin:0 24px;text-align:center}}</style></head><body><p data-i18n=\"{key}\">{fallback}</p></body></html>"
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><script src=\"/i18n/i18n.js?v=24\"></script><style>html,body{{height:100%;margin:0}}body{{display:flex;align-items:center;justify-content:center;background:#f6f6f6;color:#333;font:15px/1.6 sans-serif}}p{{margin:0 24px;text-align:center}}</style></head><body><p data-i18n=\"{key}\">{fallback}</p></body></html>"
     );
     (
         StatusCode::SERVICE_UNAVAILABLE,

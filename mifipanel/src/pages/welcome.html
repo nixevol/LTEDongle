@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="/layuimini/lib/layui-v2.5.5/css/layui.css" media="all">
     <link rel="stylesheet" href="/layuimini/lib/font-awesome-4.7.0/css/font-awesome.min.css" media="all">
     <link rel="stylesheet" href="/layuimini/css/public.css?v=5" media="all">
-    <script src="/i18n/i18n.js?v=20"></script>
+    <script src="/i18n/i18n.js?v=24"></script>
     <style>
         .layui-top-box {
             padding: 4px 0 0;
@@ -466,7 +466,7 @@
                             .catch(function () { toast(I18n.t("home.pop.endFail"), false); });
                     }
                     if (api && api.confirm) {
-                        api.confirm(I18n.t("home.pop.endAsk", { name: name, pid: pid }), function (index) { api.close(index); kill(); });
+                        api.confirm(I18n.t("home.pop.endAsk", { name: name, pid: pid }), { btn: window.__layerBtn }, function (index) { api.close(index); kill(); });
                     } else {
                         kill();
                     }
@@ -1008,7 +1008,7 @@
         function ask(text, next) {
             var api = (window.parent && window.parent.layer) || window.layer;
             if (api && api.confirm) {
-                api.confirm(text, { title: false }, function (index) { api.close(index); next(); });
+                api.confirm(text, { title: false, btn: window.__layerBtn }, function (index) { api.close(index); next(); });
                 return;
             }
             if (window.confirm(text)) next();
@@ -1346,7 +1346,7 @@
                     .catch(function () { reboot.disabled = false; });
             };
             var api = (window.parent && window.parent.layer) || window.layer;
-            if (api && api.confirm) api.confirm(askText, { title: false }, function (index) { api.close(index); go(); });
+            if (api && api.confirm) api.confirm(askText, { title: false, btn: window.__layerBtn }, function (index) { api.close(index); go(); });
             else if (window.confirm(askText)) go();
         };
     </script>

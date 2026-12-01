@@ -576,6 +576,15 @@ def main():
     chip = chip_name(app)
     if chip:
         emit("CHIP", chip)
+    if command == "reset":
+        emit("STATUS", "正在重启进入系统")
+        try:
+            app.cdc.timeout = 1500
+            app.fh.firehose.cmd_reset("reset")
+        except Exception:
+            pass
+        emit("DONE", "reset")
+        return
     sectors = storage_sectors(app)
     emit("DISK", format_size(sectors))
     emit("SECTORS", str(sectors))

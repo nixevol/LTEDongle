@@ -26,7 +26,7 @@
     function fetchJson(lang) {
         try {
             var xhr = new XMLHttpRequest();
-            xhr.open("GET", "/i18n/locales/" + lang + ".json?v=22", false);
+            xhr.open("GET", "/i18n/locales/" + lang + ".json?v=24", false);
             xhr.send(null);
             if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) return JSON.parse(xhr.responseText);
         } catch (err) {}
@@ -114,6 +114,7 @@
         if (document.documentElement) document.documentElement.lang = lang;
     }
 
+    window.__layerBtn = [translate("dialog.yes") || "OK", translate("dialog.no") || "Cancel"];
     window.I18n = {
         lang: lang,
         langs: LANGS,
