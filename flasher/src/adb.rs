@@ -445,6 +445,9 @@ pub fn install_panel(device: &AdbDevice, report: &dyn Fn(&str)) -> Result<(), St
     if let Some(path) = &bundle.imei {
         push(device, path, "/usr/local/share/mifipanel/imei-schemes.json")?;
     }
+    if !bundle.offline.iter().any(|path| path.file_name().and_then(|item| item.to_str()) == Some("ttyd")) {
+        return Err("未找到终端程序 ttyd".into());
+    }
     for path in &bundle.offline {
         let Some(name) = path.file_name().and_then(|item| item.to_str()) else { continue };
         if name.contains('/') || name.contains('\\') || name.contains("..") {
@@ -453,10 +456,7 @@ pub fn install_panel(device: &AdbDevice, report: &dyn Fn(&str)) -> Result<(), St
         push(device, path, &format!("/usr/local/share/mifipanel/offline/{name}"))?;
     }
     report("正在启动服务");
-    shell(
-        device,
-        "systemctl stop mifipanel.service >/dev/null 2>&1 || true; mv /tmp/mifipanel.new /usr/local/bin/mifipanel && chmod 755 /usr/local/bin/mifipanel && chmod 644 /etc/systemd/system/mifipanel.service && { chmod 755 /usr/local/share/mifipanel/offline/ttyd >/dev/null 2>&1 || true; } && systemctl daemon-reload && systemctl enable mifipanel.service && systemctl restart mifipanel.service",
-    )?;
+    shell(device, install_service_script())?;
     Ok(())
 }
 
@@ -474,6 +474,18 @@ pub fn read_panel_version(device: &AdbDevice) -> Option<String> {
         Ok(text) => Some(panel_version_text(&text)),
         Err(_) => None,
     }
+}
+
+fn install_service_script() -> &'static str {
+    // 系统里已经有 ttyd 就不动它。没有就用刚传上去的离线程序装到 /usr/local/bin。
+    r#"systemctl stop mifipanel.service >/dev/null 2>&1 || true
+mv /tmp/mifipanel.new /usr/local/bin/mifipanel && chmod 755 /usr/local/bin/mifipanel && chmod 644 /etc/systemd/system/mifipanel.service || exit 1
+chmod 755 /usr/local/share/mifipanel/offline/ttyd || exit 1
+if [ ! -x /usr/local/bin/ttyd ] && [ ! -x /usr/bin/ttyd ]; then
+  cp /usr/local/share/mifipanel/offline/ttyd /usr/local/bin/ttyd && chmod 755 /usr/local/bin/ttyd || exit 1
+fi
+systemctl daemon-reload && systemctl enable mifipanel.service && systemctl restart mifipanel.service
+"#
 }
 
 fn version_script() -> &'static str {
@@ -607,6 +619,13 @@ mod tests {
         let version = super::read_panel_version(&device).expect("没读到版本");
         println!("chip={} system={} marked={} version={version}", device.chip, device.system, device.marked);
         assert!(version.chars().next().is_some_and(|ch| ch.is_ascii_digit()), "版本号不对：{version}");
+    }
+
+    #[test]
+    fn install_script_uses_bundled_ttyd_when_missing() {
+        let script = super::install_service_script();
+        assert!(script.contains("[ ! -x /usr/local/bin/ttyd ] && [ ! -x /usr/bin/ttyd ]"));
+        assert!(script.contains("cp /usr/local/share/mifipanel/offline/ttyd /usr/local/bin/ttyd"));
     }
 
     #[test]

@@ -42,6 +42,8 @@ pub fn start() {
 async fn supervise() {
     let mut missing_logged = false;
     loop {
+        // 离线包里有 ttyd，但系统路径上没有时，先装到 /usr/local/bin。
+        install_bundled_ttyd();
         let Some(bin) = ttyd_path() else {
             if !missing_logged {
                 eprintln!("没有找到终端程序 ttyd，网页终端先不启动");
@@ -101,6 +103,22 @@ fn shell() -> &'static str {
 fn ensure_exec(path: &std::path::Path) {
     use std::os::unix::fs::PermissionsExt;
     let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755));
+}
+
+#[cfg(unix)]
+fn install_bundled_ttyd() {
+    if std::path::Path::new("/usr/local/bin/ttyd").is_file() || std::path::Path::new("/usr/bin/ttyd").is_file() {
+        return;
+    }
+    let source = std::path::Path::new("/usr/local/share/mifipanel/offline/ttyd");
+    if !source.is_file() {
+        return;
+    }
+    let dest = std::path::Path::new("/usr/local/bin/ttyd");
+    if std::fs::copy(source, dest).is_ok() {
+        ensure_exec(dest);
+        eprintln!("已从离线包安装 ttyd");
+    }
 }
 
 fn ttyd_path() -> Option<PathBuf> {
@@ -439,7 +457,7 @@ fn unavailable() -> Response {
         ("terminal.missing", "这台设备还没有安装终端程序")
     };
     let html = format!(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><script src=\"/i18n/i18n.js?v=21\"></script><style>html,body{{height:100%;margin:0}}body{{display:flex;align-items:center;justify-content:center;background:#f6f6f6;color:#333;font:15px/1.6 sans-serif}}p{{margin:0 24px;text-align:center}}</style></head><body><p data-i18n=\"{key}\">{fallback}</p></body></html>"
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><script src=\"/i18n/i18n.js?v=22\"></script><style>html,body{{height:100%;margin:0}}body{{display:flex;align-items:center;justify-content:center;background:#f6f6f6;color:#333;font:15px/1.6 sans-serif}}p{{margin:0 24px;text-align:center}}</style></head><body><p data-i18n=\"{key}\">{fallback}</p></body></html>"
     );
     (
         StatusCode::SERVICE_UNAVAILABLE,

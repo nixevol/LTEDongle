@@ -201,15 +201,14 @@ fn device_serial() -> Option<String> {
 #[cfg(target_os = "linux")]
 fn devinfo_record() -> Option<String> {
     let part = Path::new("/dev/disk/by-partlabel/devinfo");
-    let file = fs::File::open(part).ok()?;
-    let meta = file.metadata().ok()?;
-    let size = meta.len();
-    if size < 512 || size % 512 != 0 {
+    let name = fs::read_link(part).ok()?.file_name()?.to_string_lossy().to_string();
+    let sectors: u64 = fs::read_to_string(format!("/sys/class/block/{name}/size")).ok()?.trim().parse().ok()?;
+    if sectors == 0 {
         return None;
     }
     use std::io::{Read, Seek, SeekFrom};
-    let mut file = file;
-    file.seek(SeekFrom::Start(size - 512)).ok()?;
+    let mut file = fs::File::open(part).ok()?;
+    file.seek(SeekFrom::Start((sectors - 1) * 512)).ok()?;
     let mut buf = [0u8; 512];
     file.read_exact(&mut buf).ok()?;
     let end = buf.iter().position(|byte| *byte == 0).unwrap_or(buf.len());
