@@ -13,9 +13,12 @@ backup/
 **/fsg*.bin
 **/fsc*.bin
 
-# 刷机工具离线运行时（镜像、edl、Python，体积大，本机保留）
+# 刷机工具离线运行时（edl、Python，体积大，本机保留）
 flasher/images/
-flasher/devices/*/images/
+# boot 和 rootfs 体积大，留在本机。其余引导镜像随仓库走，换机器拉取后就能刷。
+flasher/devices/*/images/boot.img
+flasher/devices/*/images/rootfs.img
+flasher/devices/*/images/*.before-*
 flasher/devices/selected.txt
 flasher/runtime/
 flasher/target/
