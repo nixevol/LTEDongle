@@ -367,6 +367,9 @@ int main(void) {
              "result=%s\nserial=%s\nchip=%s\nstored=%s\ncomputed=%s\n",
              result, serial, chip, check, hex);
     write_record(record);
+    if (strcmp(result, "mismatch") == 0 || strcmp(result, "no-chip") == 0 || strcmp(result, "no-serial") == 0) {
+        return 1;
+    }
     return 0;
 }
 #endif
