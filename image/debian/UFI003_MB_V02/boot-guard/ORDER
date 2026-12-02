@@ -1,0 +1,2 @@
+. /scripts/local-top/board-check
+[ -e /conf/param.conf ] && . /conf/param.conf

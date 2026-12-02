@@ -909,6 +909,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn boot_guard_uses_the_same_tag() {
+        assert_eq!(
+            imei_tag("abc", "07e6697d"),
+            "888f6a04964c36892d67aab93a7cfc60a5948c8d3d962470b60b0f0c93bb58b3"
+        );
+    }
+
+    #[test]
     fn boot_unit_runs_before_modemmanager_with_unix_line_endings() {
         let unit = include_str!("../imei-manager.service");
         assert!(!unit.contains('\r'));
