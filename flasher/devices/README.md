@@ -2,7 +2,7 @@
 
 `flasher/devices` 按型号存放刷机资料。`device.conf` 定义芯片、USB 标识、存储布局和刷写参数；`images/` 存放该型号需要的镜像。
 
-镜像包在 [GitHub Release](https://github.com/nixevol/LTEDongle/releases)。将 `<型号>-images-<版本>.tar.xz` 解压到 `flasher/devices/`。当前 `UFI003_MB_V02` 为 `v261202-2`。包内 `VERSION` 和 `SHA256SUMS` 用于核对这份镜像。
+镜像包在 [GitHub Release](https://github.com/nixevol/LTEDongle/releases)。将 `<型号>-images-<版本>.tar.xz` 解压到 `flasher/devices/`。当前 `UFI003_MB_V02` 为 `v261202-3`。包内 `VERSION` 和 `SHA256SUMS` 用于核对这份镜像。
 
 ## 当前支持的型号
 
