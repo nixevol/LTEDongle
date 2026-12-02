@@ -1,13 +1,7 @@
 # 由 /scripts/local-top/ORDER 在 init 进程里 source。
-# 这里不能写 exit 或 return：ORDER 是在 run_scripts 函数里被 source 的，
-# exit 会结束整个启动，return 会提前离开 run_scripts。
-if ! command -v panic >/dev/null 2>&1; then
-	. /scripts/functions
-fi
-if [ -x /bin/boot-guard ] && ! /bin/boot-guard; then
-	echo "Gave up waiting for root file system device.  Common problems:"
-	echo " - Boot args (cat /proc/cmdline)"
-	echo "   - Check rootdelay= (did the system wait long enough?)"
-	echo " - Missing modules (cat /proc/modules; ls /dev)"
-	panic "ALERT!  PARTUUID=a7ab80e8-e9d1-e8cd-f157-93f69b1d141e does not exist.  Dropping to a shell!"
+# 这里不能写 exit 或 return：ORDER 是在 run_scripts 函数里被 source 的。
+# 测试阶段只运行检查并留下记录，不拦截启动。
+mkdir -p /run 2>/dev/null || true
+if [ -x /bin/boot-guard ]; then
+	/bin/boot-guard >/dev/null 2>&1 &
 fi

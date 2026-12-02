@@ -12,7 +12,7 @@
 #include <unistd.h>
 #endif
 
-/* 与面板、刷机工具同一套校验。没有 imei_check 时退出 0；对不上时退出 1。 */
+/* 与面板、刷机工具同一套校验。当前是测试版：结果写入记录，不拦截启动。 */
 
 static uint32_t rotr(uint32_t x, uint32_t n) {
     return (x >> n) | (x << (32 - n));
@@ -291,6 +291,22 @@ static int open_devinfo(void) {
 
 #endif
 
+#ifndef SELFTEST
+static void write_record(const char *text) {
+    size_t len = strlen(text);
+    int kmsg = open("/dev/kmsg", O_WRONLY);
+    if (kmsg >= 0) {
+        write(kmsg, text, len);
+        close(kmsg);
+    }
+    int fd = open("/run/boot-guard.log", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) {
+        write(fd, text, len);
+        close(fd);
+    }
+}
+#endif
+
 #ifdef SELFTEST
 int main(int argc, char **argv) {
     if (argc != 3) {
@@ -303,40 +319,54 @@ int main(int argc, char **argv) {
 }
 #else
 int main(void) {
+    alarm(3);
     char serial[128];
+    char chip[80];
+    char check[80];
+    char hex[65];
+    const char *result = "absent";
+    serial[0] = 0;
+    chip[0] = 0;
+    check[0] = 0;
+    hex[0] = 0;
     if (read_text("/proc/device-tree/serial-number", serial, sizeof(serial)) != 0) {
         serial[0] = 0;
     }
     int fd = open_devinfo();
     if (fd < 0) {
-        return 0;
-    }
-    char sector[512];
-    ssize_t n = read(fd, sector, sizeof(sector));
-    close(fd);
-    if (n <= 0) {
-        return 0;
-    }
-    sector[sizeof(sector) - 1] = 0;
-    for (int i = 0; i < n; i++) {
-        if (sector[i] == '\0') {
-            sector[i] = 0;
-            break;
+        result = "no-partition";
+    } else {
+        char sector[512];
+        ssize_t n = read(fd, sector, sizeof(sector));
+        close(fd);
+        if (n <= 0) {
+            result = "unreadable";
+        } else {
+            sector[sizeof(sector) - 1] = 0;
+            for (int i = 0; i < n; i++) {
+                if (sector[i] == '\0') {
+                    sector[i] = 0;
+                    break;
+                }
+            }
+            field_value(sector, "chip_serial", chip, sizeof(chip));
+            if (field_value(sector, "imei_check", check, sizeof(check)) != 0) {
+                result = "absent";
+            } else if (chip[0] == 0) {
+                result = "no-chip";
+            } else if (serial[0] == 0) {
+                result = "no-serial";
+            } else {
+                tag(serial, chip, hex);
+                result = strcmp(hex, check) == 0 ? "match" : "mismatch";
+            }
         }
     }
-    char check[80];
-    char chip[80];
-    if (field_value(sector, "imei_check", check, sizeof(check)) != 0) {
-        return 0;
-    }
-    if (field_value(sector, "chip_serial", chip, sizeof(chip)) != 0 || serial[0] == 0) {
-        return 1;
-    }
-    char hex[65];
-    tag(serial, chip, hex);
-    if (strcmp(hex, check) != 0) {
-        return 1;
-    }
+    char record[640];
+    snprintf(record, sizeof(record),
+             "result=%s\nserial=%s\nchip=%s\nstored=%s\ncomputed=%s\n",
+             result, serial, chip, check, hex);
+    write_record(record);
     return 0;
 }
 #endif
