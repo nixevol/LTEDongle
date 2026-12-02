@@ -25,7 +25,7 @@ LTEDongle 为随身 WiFi、Modem Stick、CPE 等设备提供可刷写的 Debian 
 ## 构建顺序
 
 1. [编译 MiFiPanel](mifipanel/README.md)，再按 [Flasher 打包说明](flasher/README.md) 生成 `flasher/panel`。
-2. [编译内核并制作镜像](image/README.md)，将生成的 `boot.img` 和 `rootfs.img` 放入对应型号的 `images/`。
+2. 准备镜像：从 [GitHub Release](https://github.com/nixevol/LTEDongle/releases) 下载 `<型号>-images-<版本>.tar.xz`，解压到 `flasher/devices/`；或 [自行制作](image/README.md) 后放入对应型号的 `images/`。当前 `UFI003_MB_V02` 为 `v261202-1`。
 3. [编译并打包 Flasher](flasher/README.md)，生成包含镜像和面板的刷机目录。
 
 镜像脚本会使用现有的 `boot.img` 和 `rootfs.img` 作为底包：`build-image.sh` 更新内核和系统内容，不从零生成可启动设备布局。需要面板时，可在现有 `rootfs.img` 上运行 `update-panel.sh`，或由 Flasher 在设备已启动后通过 ADB 安装。

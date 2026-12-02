@@ -41,7 +41,7 @@ docker run --rm --privileged `
   debian:trixie bash /recipe/build-image.sh
 ```
 
-脚本从 `/kernel/` 读取指定版本的 `linux-image` Debian 包，从 `/src/boot.img` 和 `/src/rootfs.img` 读取底包，并将结果写到 `/out/boot.img`、`/out/rootfs.img`。确认输出后，将这两个文件复制到 `flasher/devices/UFI003_MB_V02/images/`，再按 [Flasher 文档](../flasher/README.md) 编译并最终打包。
+脚本从 `/kernel/` 读取指定版本的 `linux-image` Debian 包，从 `/src/boot.img` 和 `/src/rootfs.img` 读取底包，并将结果写到 `/out/boot.img`、`/out/rootfs.img`。底包来自该型号的 [GitHub Release](https://github.com/nixevol/LTEDongle/releases) 镜像包，解压到 `flasher/devices/UFI003_MB_V02/images/`。确认输出后，用新的 `boot.img` 和 `rootfs.img` 替换该目录中的同名文件，再按 [Flasher 文档](../flasher/README.md) 编译并最终打包。
 
 只更新面板时，可运行：
 

@@ -12,8 +12,8 @@ backup/
 
 # 刷机工具离线运行时（edl、Python，体积大，本机保留）
 flasher/images/
-# 引导和系统镜像随仓库走，换机器拉取后就能刷。刷机前备份不入库。
-flasher/devices/*/images/*.before-*
+# 刷机镜像放在 GitHub Release 的型号压缩包里，解压到对应 images/。
+flasher/devices/*/images/*
 flasher/devices/selected.txt
 flasher/runtime/
 flasher/target/
