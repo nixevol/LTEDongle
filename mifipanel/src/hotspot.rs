@@ -804,7 +804,8 @@ pub(crate) fn concrete_channel(band: &str, channel: u32) -> u32 {
     }
 }
 
-pub(crate) fn subnet_indexes<'a>(bands: impl Iterator<Item = &'a str>) -> Vec<u8> {
+#[cfg(test)]
+fn subnet_indexes<'a>(bands: impl Iterator<Item = &'a str>) -> Vec<u8> {
     let mut used = HashSet::new();
     let mut out = Vec::new();
     for band in bands {

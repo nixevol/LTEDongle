@@ -54,6 +54,7 @@ static CHOICE: Mutex<Choice> = Mutex::new(Choice::empty());
 
 #[derive(Deserialize)]
 struct Scheme {
+    #[cfg(test)]
     id: String,
     transport: String,
     #[serde(default)]

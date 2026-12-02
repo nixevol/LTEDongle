@@ -1403,7 +1403,8 @@ fn clean_lan(gateway: &str, prefix: u8, start: &str, end: &str) -> Result<Lan, S
     })
 }
 
-pub(crate) fn auto_pool(gateway: &str, prefix: u8) -> Option<(String, String)> {
+#[cfg(test)]
+fn auto_pool(gateway: &str, prefix: u8) -> Option<(String, String)> {
     let gw = parse_ip(gateway)?;
     if !(8..=30).contains(&prefix) {
         return None;
