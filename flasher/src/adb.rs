@@ -42,7 +42,7 @@ pub fn list_devices() -> Vec<AdbDevice> {
         let mut parts = line.split_whitespace();
         let Some(serial) = parts.next() else { continue };
         let Some(state) = parts.next() else { continue };
-        if state == "device" || state == "unauthorized" || state == "offline" {
+        if state == "device" || state == "unauthorized" || state == "offline" || state == "authorizing" {
             let transport = line
                 .split_whitespace()
                 .find_map(|part| part.strip_prefix("transport_id:"))
@@ -60,6 +60,7 @@ pub fn list_devices() -> Vec<AdbDevice> {
                 let mut device = AdbDevice::bare(serial.clone(), transport.clone());
                 device.marked = match state.as_str() {
                     "unauthorized" => "未授权".into(),
+                    "authorizing" => "正在连接".into(),
                     _ => "离线".into(),
                 };
                 device
@@ -119,8 +120,7 @@ pub fn list_bootloaders() -> Vec<AdbDevice> {
         .collect()
 }
 
-pub fn mark(device: &AdbDevice, _chip_serial: &str, _model_id: &str) -> Result<String, String> {
-    let _guard = adb_lock();
+fn chip_from_devinfo(device: &AdbDevice) -> Result<String, String> {
     let text = shell(device, &devinfo_script())?;
     let chip_serial = devinfo_chip(&text);
     if chip_serial.len() < 4
@@ -129,8 +129,19 @@ pub fn mark(device: &AdbDevice, _chip_serial: &str, _model_id: &str) -> Result<S
     {
         return Err("devinfo 里没有芯片号".into());
     }
-    // gc 每次开机都把序列号写成 0123456789，管理脚本里的那一行并不会被执行。
-    // 在 gc 完成后再改序列号并重新绑定。不能在当前这条 ADB 里直接改，断开 USB 会把脚本一起杀掉。
+    Ok(chip_serial)
+}
+
+pub fn read_chip(device: &AdbDevice) -> Result<String, String> {
+    let _guard = adb_lock();
+    chip_from_devinfo(device)
+}
+
+pub fn mark(device: &AdbDevice, _chip_serial: &str, _model_id: &str) -> Result<String, String> {
+    let _guard = adb_lock();
+    let chip_serial = chip_from_devinfo(device)?;
+    // gc 每次开机都把序列号写成 0123456789。开机脚本会再改一次并重新绑定 USB，
+    // 当前这条 ADB 里如果直接改，传输会被一起掐断。服务留到下次开机，序列号已经正确时它不会再解绑。
     shell(device, &install_serial_service())?;
     Ok(chip_serial)
 }

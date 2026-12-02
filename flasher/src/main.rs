@@ -129,6 +129,8 @@ struct Claim {
     token: String,
     install_panel: bool,
     tries: u8,
+    pending: String,
+    settled: Option<Instant>,
 }
 
 fn app_dir() -> PathBuf {
@@ -1148,7 +1150,7 @@ fn main() {
                     let alive = {
                         let mut list = devices.lock().unwrap();
                         let claimed = claims.lock().unwrap().iter().map(|claim| claim.location.clone()).collect::<Vec<_>>();
-                        list.retain(|dev| dev.present || claimed.iter().any(|location| location == &dev.location));
+                        list.retain(|dev| dev.present || claimed.iter().any(|location| location == &dev.location) || keep_after_refresh(dev));
                         for dev in list.iter_mut() {
                             let retry = dev.serial.is_empty()
                                 && (dev.status.starts_with("失败")
@@ -1411,6 +1413,33 @@ fn adb_key(device: &adb::AdbDevice) -> String {
     format!("{}:{}", device.transport, device.serial)
 }
 
+fn keep_after_refresh(dev: &Device) -> bool {
+    dev.status.starts_with("正在重启")
+        || dev.status.starts_with("未重新识别")
+        || dev.status.starts_with("已接上")
+        || dev.status.starts_with("已重新连接")
+        || dev.status.contains("已安装 MiFiPanel")
+}
+
+fn same_id(left: &str, right: &str) -> bool {
+    fn norm(text: &str) -> String {
+        let text = text.trim();
+        let text = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")).unwrap_or(text);
+        text.trim_start_matches('0').to_ascii_lowercase()
+    }
+    let left = norm(left);
+    let right = norm(right);
+    !left.is_empty() && left == right
+}
+
+fn claim_linked(device: &adb::AdbDevice, edl_serial: &str, token: &str) -> bool {
+    let expect = if token.is_empty() { edl_serial } else { token };
+    if !same_id(&device.serial, expect) && !same_id(&device.serial, edl_serial) {
+        return false;
+    }
+    device.mark_chip.is_empty() || same_id(&device.mark_chip, expect) || same_id(&device.mark_chip, edl_serial)
+}
+
 fn same_port(left: &str, right: &str) -> bool {
     if left.is_empty() || right.is_empty() {
         return false;
@@ -1474,7 +1503,31 @@ fn begin_claim(
         token: String::new(),
         install_panel,
         tries: 0,
+        pending: String::new(),
+        settled: None,
     });
+}
+
+enum IdWatch {
+    Remember,
+    WaitForChange,
+    Write,
+}
+
+fn watch_adb_id(first: &mut String, chip: &str, serial: &str) -> IdWatch {
+    if first.is_empty() {
+        *first = serial.to_string();
+        return IdWatch::Remember;
+    }
+    if !same_id(first, serial) {
+        *first = serial.to_string();
+        return IdWatch::Write;
+    }
+    if !chip.is_empty() && same_id(serial, chip) {
+        IdWatch::Write
+    } else {
+        IdWatch::WaitForChange
+    }
 }
 
 fn advance_claims(found: &[adb::AdbDevice], claims: &Arc<Mutex<Vec<Claim>>>, tx: &mpsc::Sender<EventMsg>) {
@@ -1488,14 +1541,20 @@ fn advance_claims(found: &[adb::AdbDevice], claims: &Arc<Mutex<Vec<Claim>>>, tx:
                 continue;
             }
             if list[index].stage == ClaimStage::Confirm {
-                let linked = found.iter().any(|device| {
-                    device.serial.eq_ignore_ascii_case(&list[index].chip_serial)
-                        && device.mark_chip.eq_ignore_ascii_case(&list[index].chip_serial)
-                });
+                let linked = found.iter().any(|device| claim_linked(device, &list[index].chip_serial, &list[index].token));
                 if linked {
                     let _ = tx.send(EventMsg::Status(list[index].location.clone(), "已接上 ADB".into()));
                     list.remove(index);
                     continue;
+                }
+                if let Some(device) = found.iter().find(|device| same_port(&device.port, &list[index].location)) {
+                    if list[index].pending != device.serial {
+                        list[index].pending = device.serial.clone();
+                        let _ = tx.send(EventMsg::Status(
+                            list[index].location.clone(),
+                            format!("已重新连接，当前序列号 {}，还在等芯片号", device.serial),
+                        ));
+                    }
                 }
                 if list[index].since.elapsed() > Duration::from_secs(180) {
                     let _ = tx.send(EventMsg::Status(list[index].location.clone(), "未重新识别到新序列号".into()));
@@ -1524,6 +1583,8 @@ fn advance_claims(found: &[adb::AdbDevice], claims: &Arc<Mutex<Vec<Claim>>>, tx:
                 continue;
             }
             if hits.is_empty() {
+                // 序列号切换时 USB 会先消失。记下的旧号要留着，用来认出下一次连上来的是新号。
+                list[index].settled = None;
                 index += 1;
                 continue;
             }
@@ -1539,15 +1600,60 @@ fn advance_claims(found: &[adb::AdbDevice], claims: &Arc<Mutex<Vec<Claim>>>, tx:
                 list.remove(index);
                 continue;
             }
-            list[index].stage = ClaimStage::Marking;
-            jobs.push((list[index].clone(), device.clone()));
+            let serial = device.serial.clone();
+            let claim = &mut list[index];
+            match watch_adb_id(&mut claim.pending, &claim.token, &serial) {
+                IdWatch::Remember => {
+                    let _ = tx.send(EventMsg::Status(claim.location.clone(), format!("已看到 ADB {serial}，等序列号切换完成再安装面板")));
+                    index += 1;
+                    continue;
+                }
+                IdWatch::WaitForChange => {
+                    if claim.token.is_empty() && claim.settled.is_none() {
+                        claim.settled = Some(Instant::now());
+                        jobs.push((claim.clone(), device.clone(), false));
+                    } else if !claim.token.is_empty() {
+                        let _ = tx.send(EventMsg::Status(
+                            claim.location.clone(),
+                            format!("序列号仍是 {serial}，等它变成芯片号 {}", claim.token),
+                        ));
+                    }
+                    index += 1;
+                    continue;
+                }
+                IdWatch::Write => {}
+            }
+            claim.stage = ClaimStage::Marking;
+            jobs.push((claim.clone(), device.clone(), true));
             index += 1;
         }
         jobs
     };
-    for (claim, device) in jobs {
-        // 设备刚开机时 USB 会自己重新连接一次（面板要把 USB 网卡配好），正好撞上就会中途断开。
-        // 所以失败了先回去等它重新出现，再从头来，最多三次。
+    for (claim, device, install_now) in jobs {
+        if !install_now {
+            let proceed = match adb::read_chip(&device) {
+                Ok(chip) => {
+                    let mut list = claims.lock().unwrap();
+                    if let Some(slot) = list.iter_mut().find(|item| item.location == claim.location && item.stage == ClaimStage::Wait) {
+                        slot.token = chip.clone();
+                        if same_id(&device.serial, &chip) {
+                            slot.stage = ClaimStage::Marking;
+                            true
+                        } else {
+                            let _ = tx.send(EventMsg::Status(claim.location.clone(), format!("序列号仍是 {}，等它变成芯片号 {chip}", device.serial)));
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                }
+                Err(_) => false,
+            };
+            if !proceed {
+                continue;
+            }
+        }
+        // 开机后 USB 会先用临时序列号连上，改成芯片号时再断开一次。只有改完并重新连上才写入。
         let retry = |why: &str| -> bool {
             if claim.tries >= 3 {
                 return false;
@@ -1556,6 +1662,7 @@ fn advance_claims(found: &[adb::AdbDevice], claims: &Arc<Mutex<Vec<Claim>>>, tx:
             if let Some(slot) = list.iter_mut().find(|item| item.location == claim.location) {
                 slot.tries += 1;
                 slot.stage = ClaimStage::Wait;
+                slot.settled = None;
             }
             let _ = tx.send(EventMsg::Status(claim.location.clone(), format!("{why}，等设备重新连接后重试")));
             true
@@ -1587,16 +1694,16 @@ fn advance_claims(found: &[adb::AdbDevice], claims: &Arc<Mutex<Vec<Claim>>>, tx:
                         note = "，已安装 MiFiPanel".into();
                     }
                 }
-                if let Err(err) = adb::bind_imei(&device, &claim.chip_serial) {
+                if let Err(err) = adb::bind_imei(&device, &token) {
                     note.push_str(&format!("，IMEI 校验未写入：{err}"));
                 }
-                let _ = tx.send(EventMsg::Status(claim.location.clone(), format!("正在重启以应用新序列号{note}")));
-                let _ = adb::reboot(&device);
-                if let Some(slot) = claims.lock().unwrap().iter_mut().find(|item| item.location == claim.location) {
-                    slot.token = token;
-                    slot.stage = ClaimStage::Confirm;
-                    slot.since = Instant::now();
-                }
+                let status = if same_id(&device.serial, &token) {
+                    format!("已安装 MiFiPanel，序列号已是芯片号{note}")
+                } else {
+                    format!("已安装 MiFiPanel。当前序列号还不是芯片号，下次开机才会改{note}")
+                };
+                let _ = tx.send(EventMsg::Status(claim.location.clone(), status));
+                claims.lock().unwrap().retain(|item| item.location != claim.location);
             }
             Err(err) => {
                 if retry("写入标记中断") {
@@ -2048,5 +2155,42 @@ mod tests {
         assert_eq!(install_summary(2, 0, ""), "成功 2 台，失败 0 台");
         assert_eq!(install_summary(1, 1, "未找到 MiFiPanel 安装文件"), "成功 1 台，失败 1 台：未找到 MiFiPanel 安装文件");
         assert_eq!(install_summary(0, 2, "传输失败"), "成功 0 台，失败 2 台");
+    }
+
+    #[test]
+    fn panel_is_written_only_after_the_adb_id_changes() {
+        let mut first = String::new();
+        assert!(matches!(super::watch_adb_id(&mut first, "", "0123456789"), super::IdWatch::Remember));
+        assert!(matches!(super::watch_adb_id(&mut first, "07e6697d", "0123456789"), super::IdWatch::WaitForChange));
+        assert!(matches!(super::watch_adb_id(&mut first, "07e6697d", "07e6697d"), super::IdWatch::Write));
+        let mut changed = String::from("0123456789");
+        assert!(matches!(super::watch_adb_id(&mut changed, "", "07e6697d"), super::IdWatch::Write));
+    }
+
+    #[test]
+    fn restarted_board_matches_chip_serial_without_a_probe() {
+        let device = crate::adb::AdbDevice {
+            serial: "0x07E6697D".into(),
+            transport: String::new(),
+            chip: String::new(),
+            port: String::new(),
+            cores: String::new(),
+            memory: String::new(),
+            disk: String::new(),
+            system: String::new(),
+            marked: String::new(),
+            host: String::new(),
+            board_model: String::new(),
+            mark_chip: String::new(),
+            panel_version: String::new(),
+            status: String::new(),
+            bootloader: false,
+            probed: false,
+        };
+        assert!(super::claim_linked(&device, "07e6697d", "07e6697d"));
+        assert!(super::claim_linked(&device, "old-edl", "07e6697d"));
+        let mut other = device.clone();
+        other.mark_chip = "aabbccdd".into();
+        assert!(!super::claim_linked(&other, "07e6697d", "07e6697d"));
     }
 }
