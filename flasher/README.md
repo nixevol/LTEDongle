@@ -18,7 +18,7 @@ Flasher 是 Windows 刷机工具，提供设备识别、分区备份、镜像写
 
 该命令不编译 Rust 程序，也不要求已有 `flasher.exe`。它会检查面板产物、网页、服务文件、离线依赖和 `ttyd`，生成 `flasher\panel` 及 `flasher\dist\panel.zip`。
 
-现成镜像从 [GitHub Release](https://github.com/nixevol/LTEDongle/releases) 下载 `<型号>-images-<版本>.tar.xz`，解压到 `flasher/devices/`。当前 `UFI003_MB_V02` 为 `v261202-4`。自行制作的镜像也放在同一 `images/` 目录，文件名以该型号的 `device.conf` 为准。以下以 `UFI003_MB_V02` 的发布目录为例，在 `flasher` 目录编译并打包：
+现成镜像从 [GitHub Release](https://github.com/nixevol/LTEDongle/releases) 下载 `<型号>-images-<版本>.tar.xz`，解压到 `flasher/devices/`。当前 `UFI003_MB_V02` 为 `v261202-5`。自行制作的镜像也放在同一 `images/` 目录，文件名以该型号的 `device.conf` 为准。以下以 `UFI003_MB_V02` 的发布目录为例，在 `flasher` 目录编译并打包：
 
 ```powershell
 cargo build --release
