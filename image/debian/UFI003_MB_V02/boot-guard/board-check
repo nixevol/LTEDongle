@@ -1,6 +1,5 @@
 # 由 /scripts/local-top/ORDER 在 init 进程里 source。
 # 这里不能写 exit 或 return：ORDER 是在 run_scripts 函数里被 source 的。
-mkdir -p /run 2>/dev/null || true
 if [ -x /bin/boot-guard ]; then
 	/bin/boot-guard
 	status=$?

@@ -299,11 +299,6 @@ static void write_record(const char *text) {
         write(kmsg, text, len);
         close(kmsg);
     }
-    int fd = open("/run/boot-guard.log", O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (fd >= 0) {
-        write(fd, text, len);
-        close(fd);
-    }
 }
 #endif
 
